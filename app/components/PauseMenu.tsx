@@ -2,16 +2,23 @@ import { useEffect, useState } from 'react';
 import { useGameStore } from '../store';
 
 export default function PauseMenu({ onResume }: { onResume: () => void }) {
-  const { setRoom, setPlayer, stompClient, room, player, settings, setSettings } = useGameStore();
+  const { setRoom, setPlayer, stompClient, room, player, settings, setSettings, roomSubscription, setRoomSubscription } = useGameStore();
   const [showOptions, setShowOptions] = useState(false);
 
   const handleExit = () => {
     if (stompClient && room && player) {
-        // Ideally notify server about leaving, but for now just clear local state
+        // Ideally notify server about leaving
         // stompClient.publish(...) 
     }
+    
+    // Unsubscribe to prevent auto-rejoin
+    if (roomSubscription) {
+        roomSubscription.unsubscribe();
+        setRoomSubscription(null);
+    }
+    
     setRoom(null);
-    setPlayer(null);
+    // Do NOT setPlayer(null) so we return to Lobby with our session
   };
 
   const handleKeybindChange = (action: keyof typeof settings.keybinds, code: string) => {

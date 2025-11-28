@@ -23,9 +23,9 @@ export default function Home() {
             const newPlayer = {
                 id: uuidv4(),
                 name: name,
-                x: 5,
-                y: 2,
-                z: 5,
+                x: 0,
+                y: 3,
+                z: 48,
                 rotationY: 0,
                 health: 100,
                 team: 'NONE',

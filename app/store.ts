@@ -37,6 +37,9 @@ interface Room {
   teamScores: Record<string, number>;
   flagCarrierId: string | null;
   hostId: string;
+  name: string;
+  private: boolean;
+  password?: string;
 }
 
 interface GameState {
@@ -45,10 +48,12 @@ interface GameState {
   socket: any | null;
   stompClient: any | null;
   settings: Settings;
+  roomSubscription: any | null;
   setPlayer: (player: Player | null) => void;
   setRoom: (room: Room | null) => void;
   setSocket: (socket: any, stompClient: any) => void;
   setSettings: (settings: Settings) => void;
+  setRoomSubscription: (sub: any | null) => void;
 }
 
 export const useGameStore = create<GameState>((set) => ({
@@ -56,6 +61,7 @@ export const useGameStore = create<GameState>((set) => ({
   room: null,
   socket: null,
   stompClient: null,
+  roomSubscription: null,
   settings: {
     sensitivityX: 1,
     sensitivityY: 1,
@@ -70,4 +76,5 @@ export const useGameStore = create<GameState>((set) => ({
   setRoom: (room) => set({ room }),
   setSocket: (socket, stompClient) => set({ socket, stompClient }),
   setSettings: (settings) => set({ settings }),
+  setRoomSubscription: (roomSubscription) => set({ roomSubscription }),
 }));

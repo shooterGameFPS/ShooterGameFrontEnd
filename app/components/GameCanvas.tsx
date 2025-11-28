@@ -8,7 +8,7 @@ import Scoreboard from './Scoreboard';
 import * as THREE from 'three';
 
 function PlayerModel({ player, isLocal }: { player: any, isLocal: boolean }) {
-  const color = player.team === 'RED' ? '#ef4444' : player.team === 'BLUE' ? '#3b82f6' : '#10b981';
+  const color = player.team === 'RED' ? '#ef4444' : player.team === 'BLUE' ? '#3b82f6' : '#ff00ff';
   const darkColor = '#1f2937';
   
   const group = useRef<THREE.Group>(null);
@@ -267,34 +267,75 @@ function PlayerModel({ player, isLocal }: { player: any, isLocal: boolean }) {
 
 
 const OBSTACLES = [
-    // --- Outer Walls ---
-    { position: [0, 2, -40], size: [80, 4, 2], type: 'WALL' }, // North Wall
-    { position: [0, 2, 40], size: [80, 4, 2], type: 'WALL' },  // South Wall
-    { position: [-40, 2, 0], size: [2, 4, 80], type: 'WALL' }, // West Wall
-    { position: [40, 2, 0], size: [2, 4, 80], type: 'WALL' },  // East Wall
+    // --- Outer Boundaries (120x120) ---
+    { position: [0, 5, 60], size: [120, 10, 2], type: 'WALL' }, // South (T Spawn Back)
+    { position: [0, 5, -60], size: [120, 10, 2], type: 'WALL' },  // North (CT Spawn Back)
+    { position: [-60, 5, 0], size: [2, 10, 120], type: 'WALL' }, // West (B/Tunnels Back)
+    { position: [60, 5, 0], size: [2, 10, 120], type: 'WALL' },  // East (Long A Back)
 
-    // --- Mid Lane ---
-    { position: [0, 1.5, 0], size: [6, 3, 6], type: 'WALL' }, // Mid Center Block
-    { position: [-12, 1, 0], size: [2, 2, 10], type: 'WALL' }, // Mid Left Cover
-    { position: [12, 1, 0], size: [2, 2, 10], type: 'WALL' }, // Mid Right Cover
+    // --- T Spawn Area (South) ---
+    { position: [0, 1, 50], size: [40, 2, 10], type: 'PLATFORM' }, // T Spawn Platform
+    // T Ramp (Rotated)
+    { position: [0, 1.5, 42], size: [20, 0.5, 8], type: 'PLATFORM', rotation: [0.2, 0, 0] }, // T Ramp Slope
+    { position: [15, 1, 50], size: [2, 2, 2], type: 'PLANT' }, // T Spawn Bush
+    { position: [-15, 1, 50], size: [2, 2, 2], type: 'PLANT' }, // T Spawn Bush
 
-    // --- A Site (Left/West) ---
-    { position: [-30, 1, -20], size: [4, 2, 4], type: 'CRATE' }, // A Site Box
-    { position: [-25, 1.5, -25], size: [8, 3, 2], type: 'WALL' }, // A Site Wall
-    { position: [-35, 0.5, -15], size: [2, 1, 2], type: 'CRATE' }, // A Short Cover
+    // --- Long A (East) ---
+    { position: [40, 3, 20], size: [2, 6, 40], type: 'WALL' }, // Long A Left Wall
+    { position: [55, 3, 20], size: [2, 6, 40], type: 'WALL' }, // Long A Right Wall
+    { position: [47.5, 0.5, -20], size: [15, 1, 15], type: 'PLATFORM' }, // Pit
+    { position: [45, 1.5, -35], size: [3, 3, 3], type: 'CRATE' }, // Pit Crate
+    { position: [40, 3, -40], size: [2, 6, 20], type: 'WALL' }, // Long Doors Wall
+    // Long A Ramp out of Pit
+    { position: [47.5, 1, -10], size: [10, 0.5, 8], type: 'PLATFORM', rotation: [-0.2, 0, 0] }, // Pit Ramp
 
-    // --- B Site (Right/East) ---
-    { position: [30, 1, 20], size: [4, 2, 4], type: 'CRATE' }, // B Site Box
-    { position: [25, 1.5, 25], size: [8, 3, 2], type: 'WALL' }, // B Site Wall
-    { position: [35, 0.5, 15], size: [2, 1, 2], type: 'CRATE' }, // B Short Cover
+    // --- A Site (North East) ---
+    { position: [30, 1, -30], size: [20, 2, 20], type: 'PLATFORM' }, // A Site Plat
+    { position: [30, 3, -30], size: [3, 2, 3], type: 'CRATE' }, // A Site Crate 1
+    { position: [35, 3, -25], size: [3, 2, 3], type: 'CRATE' }, // A Site Crate 2
+    { position: [25, 3, -10], size: [2, 6, 20], type: 'WALL' }, // Short A Wall (Catwalk)
 
-    // --- Spawn Protection / Bases ---
-    { position: [0, 1, -32], size: [10, 2, 2], type: 'WALL' }, // Blue Spawn Shield
-    { position: [0, 1, 32], size: [10, 2, 2], type: 'WALL' }, // Red Spawn Shield
+    // --- Short A / Catwalk ---
+    { position: [15, 2, -10], size: [10, 1, 30], type: 'PLATFORM' }, // Catwalk Floor
+    // Catwalk Stairs (Simplified as small platforms)
+    { position: [15, 0.5, 6], size: [10, 0.5, 2], type: 'PLATFORM' }, // Step 1
+    { position: [15, 1.0, 8], size: [10, 0.5, 2], type: 'PLATFORM' }, // Step 2
+    { position: [15, 1.5, 10], size: [10, 0.5, 2], type: 'PLATFORM' }, // Step 3
     
-    // --- Connectors ---
-    { position: [-20, 1, 10], size: [2, 2, 8], type: 'WALL' },
-    { position: [20, 1, -10], size: [2, 2, 8], type: 'WALL' },
+    // --- Mid (Center) ---
+    { position: [-5, 3, 0], size: [2, 6, 40], type: 'WALL' }, // Mid Left Wall
+    { position: [5, 3, 0], size: [2, 6, 40], type: 'WALL' },  // Mid Right Wall
+    // Mid Doors Frame
+    { position: [0, 4, 10], size: [10, 2, 2], type: 'WALL' }, // Top
+    { position: [-4, 2, 10], size: [2, 4, 2], type: 'WALL' }, // Left Frame
+    { position: [4, 2, 10], size: [2, 4, 2], type: 'WALL' }, // Right Frame
+    
+    { position: [0, 1.5, -5], size: [3, 3, 3], type: 'CRATE' }, // Xbox (Mid Box)
+
+    // --- B Site (North West) ---
+    { position: [-35, 1, -30], size: [25, 2, 25], type: 'PLATFORM' }, // B Site Plat
+    { position: [-35, 3, -30], size: [3, 2, 3], type: 'CRATE' }, // B Site Crate 1
+    { position: [-30, 3, -35], size: [3, 2, 3], type: 'CRATE' }, // B Site Crate 2
+    // B Doors Frame
+    { position: [-20, 4, -20], size: [2, 2, 10], type: 'WALL' }, // Top
+    { position: [-20, 2, -16], size: [2, 4, 2], type: 'WALL' }, // Side 1
+    { position: [-20, 2, -24], size: [2, 4, 2], type: 'WALL' }, // Side 2
+
+    { position: [-30, 3, -15], size: [10, 6, 2], type: 'WALL' }, // B Window Wall
+    { position: [-30, 1.5, -15], size: [4, 1, 2], type: 'PLATFORM' }, // B Window Ledge
+
+    // --- Tunnels (West) ---
+    { position: [-30, 3, 10], size: [20, 6, 2], type: 'WALL' }, // Upper Tunnel Wall South
+    { position: [-30, 3, 30], size: [20, 6, 2], type: 'WALL' }, // Upper Tunnel Wall North
+    { position: [-40, 6, 20], size: [20, 1, 40], type: 'PLATFORM' }, // Tunnel Roof (Visual)
+    { position: [-25, 1.5, 20], size: [3, 3, 3], type: 'CRATE' }, // Tunnel Crate
+    // Tunnel Stairs
+    { position: [-25, 0.5, 10], size: [8, 0.5, 2], type: 'PLATFORM' }, // Step 1
+    { position: [-25, 1.0, 8], size: [8, 0.5, 2], type: 'PLATFORM' }, // Step 2
+
+    // --- CT Spawn (North) ---
+    { position: [0, 1, -50], size: [20, 2, 10], type: 'PLATFORM' }, // CT Spawn Plat
+    { position: [0, 3, -40], size: [20, 6, 2], type: 'WALL' }, // CT Spawn Front Wall
 ];
 
 function Map() {
@@ -302,19 +343,29 @@ function Map() {
     <group>
       {/* Floor with Grid */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
-        <planeGeometry args={[100, 100]} />
-        <meshStandardMaterial color="#15803d" roughness={0.8} metalness={0.1} />
+        <planeGeometry args={[120, 120]} />
+        <meshStandardMaterial color="#e6c288" roughness={0.9} metalness={0.1} />
       </mesh>
-      <gridHelper args={[100, 100, 0x444444, 0x222222]} position={[0, 0.01, 0]} />
+      <gridHelper args={[120, 120, 0x8b4513, 0xd2b48c]} position={[0, 0.01, 0]} />
       
       {/* Obstacles */}
       {OBSTACLES.map((obs, i) => (
-          <mesh key={i} position={obs.position as [number, number, number]} castShadow receiveShadow>
+          <mesh 
+            key={i} 
+            position={obs.position as [number, number, number]} 
+            rotation={obs.rotation ? (obs.rotation as [number, number, number]) : [0, 0, 0]}
+            castShadow 
+            receiveShadow
+          >
             <boxGeometry args={obs.size as [number, number, number]} />
             <meshStandardMaterial 
-                color={obs.type === 'CRATE' ? '#d97706' : '#6b7280'} 
-                roughness={obs.type === 'CRATE' ? 0.8 : 0.5}
-                metalness={obs.type === 'CRATE' ? 0.1 : 0.4}
+                color={
+                    obs.type === 'CRATE' ? '#8b4513' : 
+                    (obs.type === 'PLATFORM' ? '#e6c288' : 
+                    (obs.type === 'PLANT' ? '#228b22' : '#d2b48c'))
+                } 
+                roughness={obs.type === 'CRATE' ? 0.9 : 0.8}
+                metalness={obs.type === 'CRATE' ? 0.1 : 0.2}
             />
           </mesh>
       ))}
@@ -429,6 +480,15 @@ function PlayerControls({ isThirdPerson, toggleView }: { isThirdPerson: boolean,
     // --- Collision Detection (AABB) ---
     const oldPos = new THREE.Vector3(player.x, player.y, player.z);
     const newPos = oldPos.clone();
+
+    // --- Unstuck / Anti-Clip ---
+    // If we start the frame inside an obstacle (e.g. spawn glitch), push to top
+    const stuckObs = getCollidingObstacle(oldPos);
+    if (stuckObs) {
+         const obsTop = stuckObs.position[1] + stuckObs.size[1]/2;
+         newPos.y = Math.max(newPos.y, obsTop);
+         velocity.current.y = 0;
+    }
     
     // X Movement
     newPos.x += direction.x;

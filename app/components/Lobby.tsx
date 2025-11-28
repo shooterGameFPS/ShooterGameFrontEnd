@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useGameStore } from '../store';
 
 export default function Lobby() {
-  const { stompClient, player, room, setRoom } = useGameStore();
+  const { stompClient, player, room, setRoom, setRoomSubscription } = useGameStore();
   const [rooms, setRooms] = useState<any[]>([]);
   const [roomCodeInput, setRoomCodeInput] = useState('');
   
@@ -16,7 +16,7 @@ export default function Lobby() {
   const [joinPassword, setJoinPassword] = useState('');
 
   useEffect(() => {
-    fetch('http://localhost:8080/api/rooms')
+    fetch('http://10.142.227.103:8080/api/rooms')
       .then(res => res.json())
       .then(data => setRooms(data))
       .catch(err => console.error(err));
@@ -33,9 +33,10 @@ export default function Lobby() {
        if (newRoom.hostId === player.id) {
            setRoom(newRoom);
            // Also subscribe to the room topic
-           stompClient.subscribe(`/topic/room/${newRoom.code}`, (msg: any) => {
+           const sub = stompClient.subscribe(`/topic/room/${newRoom.code}`, (msg: any) => {
               setRoom(JSON.parse(msg.body));
            });
+           setRoomSubscription(sub);
        }
     });
 
@@ -68,6 +69,7 @@ export default function Lobby() {
       const updatedRoom = JSON.parse(message.body);
       setRoom(updatedRoom);
     });
+    setRoomSubscription(sub);
 
     const payload = {
         player: player,
