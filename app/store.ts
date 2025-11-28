@@ -14,7 +14,7 @@ interface Player {
   deaths: number;
   assists: number;
   ping: number;
-  animationState: 'IDLE' | 'WALK' | 'RUN' | 'JUMP' | 'CROUCH';
+  animationState: 'IDLE' | 'WALK' | 'RUN' | 'JUMP' | 'CROUCH' | 'CROUCH_WALK';
 }
 
 interface Settings {

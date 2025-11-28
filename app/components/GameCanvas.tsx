@@ -18,48 +18,190 @@ function PlayerModel({ player, isLocal }: { player: any, isLocal: boolean }) {
   const rightLeg = useRef<THREE.Mesh>(null);
   const head = useRef<THREE.Group>(null);
   const body = useRef<THREE.Mesh>(null);
+  const leftArmGroup = useRef<THREE.Group>(null);
+  const rightArmGroup = useRef<THREE.Group>(null);
+  const backpack = useRef<THREE.Mesh>(null);
+  const chestArmor = useRef<THREE.Mesh>(null);
   
   useFrame((state) => {
       if (!group.current) return;
-      
+
       const time = state.clock.getElapsedTime();
       const animState = player.animationState || 'IDLE';
-      
-      // Reset poses
-      if (leftArm.current) leftArm.current.rotation.x = 0;
-      if (rightArm.current) rightArm.current.rotation.x = 0;
-      if (leftLeg.current) leftLeg.current.rotation.x = 0;
-      if (rightLeg.current) rightLeg.current.rotation.x = 0;
-      if (body.current) body.current.position.y = 0.9;
-      if (head.current) head.current.position.y = 1.45;
+      const delta = state.clock.getDelta(); 
+      const lerpFactor = 0.2;
 
-      if (animState === 'WALK') {
+      // Default Targets (Idle)
+      let tBodyY = 0.9;
+      let tBodyRotX = 0;
+      let tHeadY = 1.45;
+      let tHeadRotX = 0;
+      let tLeftArmRotX = 0;
+      let tRightArmRotX = 0;
+      let tLeftLegRotX = 0;
+      let tRightLegRotX = 0;
+      let tLeftLegPosZ = 0;
+      let tRightLegPosZ = 0;
+      
+      // New Targets for Arms/Backpack/Armor
+      let tArmGroupY = 1.25; // Raised to align with top of torso (0.9 + 0.35)
+      let tArmGroupZ = 0;
+      let tBackpackY = 1.0;
+      let tChestArmorY = 1.0;
+
+      // Calculate Targets based on State
+      if (animState === 'IDLE') {
+          // Idle Animation (Breathing / Swaying)
+          const breathSpeed = 2;
+          tBodyY = 0.9 + Math.sin(time * breathSpeed) * 0.02;
+          tArmGroupY = 1.25 + Math.sin(time * breathSpeed) * 0.02;
+          tBackpackY = 1.0 + Math.sin(time * breathSpeed) * 0.02;
+          tChestArmorY = 1.0 + Math.sin(time * breathSpeed) * 0.02;
+          tBodyRotX = Math.sin(time * breathSpeed * 0.5) * 0.02;
+          
+          if (leftArm.current) tLeftArmRotX = Math.sin(time * breathSpeed) * 0.05;
+          if (rightArm.current) tRightArmRotX = Math.sin(time * breathSpeed) * 0.05;
+
+      } else if (animState === 'WALK') {
           const speed = 10;
-          if (leftArm.current) leftArm.current.rotation.x = Math.sin(time * speed) * 0.5;
-          if (rightArm.current) rightArm.current.rotation.x = -Math.sin(time * speed) * 0.5;
-          if (leftLeg.current) leftLeg.current.rotation.x = -Math.sin(time * speed) * 0.5;
-          if (rightLeg.current) rightLeg.current.rotation.x = Math.sin(time * speed) * 0.5;
+          tLeftArmRotX = Math.sin(time * speed) * 0.5;
+          tRightArmRotX = -Math.sin(time * speed) * 0.5;
+          
+          tLeftLegRotX = -Math.sin(time * speed) * 0.5;
+          tRightLegRotX = Math.sin(time * speed) * 0.5;
+          
+          // Leg Z Movement (Stepping)
+          tLeftLegPosZ = Math.sin(time * speed) * 0.2;
+          tRightLegPosZ = -Math.sin(time * speed) * 0.2;
+
       } else if (animState === 'RUN') {
           const speed = 15;
-          if (leftArm.current) leftArm.current.rotation.x = Math.sin(time * speed) * 0.8;
-          if (rightArm.current) rightArm.current.rotation.x = -Math.sin(time * speed) * 0.8;
-          if (leftLeg.current) leftLeg.current.rotation.x = -Math.sin(time * speed) * 0.8;
-          if (rightLeg.current) rightLeg.current.rotation.x = Math.sin(time * speed) * 0.8;
+          tLeftArmRotX = Math.sin(time * speed) * 0.8;
+          tRightArmRotX = -Math.sin(time * speed) * 0.8;
+          
+          tLeftLegRotX = -Math.sin(time * speed) * 0.8;
+          tRightLegRotX = Math.sin(time * speed) * 0.8;
+          
+          tLeftLegPosZ = Math.sin(time * speed) * 0.3;
+          tRightLegPosZ = -Math.sin(time * speed) * 0.3;
+          
+          tBodyRotX = 0.1; // Lean forward slightly
+          tArmGroupZ = 0.05; // Arms move slightly forward with lean
+
       } else if (animState === 'JUMP') {
-          if (leftArm.current) leftArm.current.rotation.x = -2.5; // Arms up
-          if (rightArm.current) rightArm.current.rotation.x = -2.5;
-          if (leftLeg.current) leftLeg.current.rotation.x = 0.5; // Legs bent
-          if (rightLeg.current) rightLeg.current.rotation.x = 0.5;
+          tLeftArmRotX = -2.5;
+          tRightArmRotX = -2.5;
+          tLeftLegRotX = 0.5;
+          tRightLegRotX = 0.5;
+          tBodyY = 1.0; // Jump up visual
+          tHeadY = 1.55;
+          tArmGroupY = 1.15; // Raised
+          tBackpackY = 1.1;
+          tChestArmorY = 1.1;
+
       } else if (animState === 'CROUCH') {
-          if (body.current) body.current.position.y = 0.6; // Lower body
-          if (head.current) head.current.position.y = 1.15; // Lower head
-          if (leftLeg.current) leftLeg.current.rotation.x = -1; // Kneel
-          if (rightLeg.current) rightLeg.current.rotation.x = 1;
+          tBodyY = 0.6;
+          tBodyRotX = 0.2;
+          tHeadY = 1.15;
+          tHeadRotX = -0.2;
+          
+          tArmGroupY = 0.95; // Lower arms but aligned with crouched torso top (0.6 + 0.35)
+          tArmGroupZ = 0.1; // Move arms forward to match body lean
+          tBackpackY = 0.7; // Lower backpack
+          tChestArmorY = 0.7; // Lower chest armor
+
+          // Tactical Crouch Pose
+          tLeftLegRotX = -1.0; // Deep bend
+          tRightLegRotX = 1.0; // Knee on ground style
+          tLeftLegPosZ = 0.2;
+          tRightLegPosZ = -0.2;
+
+          tLeftArmRotX = -0.5;
+          tRightArmRotX = -0.5;
+
+      } else if (animState === 'CROUCH_WALK') {
+          tBodyY = 0.6;
+          tBodyRotX = 0.2;
+          tHeadY = 1.15;
+          tHeadRotX = -0.2;
+          
+          tArmGroupY = 0.95;
+          tArmGroupZ = 0.1;
+          tBackpackY = 0.7;
+          tChestArmorY = 0.7;
+
+          const speed = 8; // Slower than walk
+          // Crouch Walk Animation (smaller steps, kept low)
+          // Arms swing
+          tLeftArmRotX = Math.sin(time * speed) * 0.5 - 0.5; 
+          tRightArmRotX = -Math.sin(time * speed) * 0.5 - 0.5;
+          
+          // Legs swing and step (Duck Walk / Tactical Walk)
+          // Alternate between -1.0 (Forward) and 1.0 (Back/Knee Down)
+          tLeftLegRotX = -Math.sin(time * speed) * 1.0; 
+          tRightLegRotX = Math.sin(time * speed) * 1.0;
+          
+          tLeftLegPosZ = Math.sin(time * speed) * 0.3;
+          tRightLegPosZ = -Math.sin(time * speed) * 0.3;
       }
+
+      // Apply Lerp
+      if (body.current) {
+          body.current.position.y = THREE.MathUtils.lerp(body.current.position.y, tBodyY, lerpFactor);
+          body.current.rotation.x = THREE.MathUtils.lerp(body.current.rotation.x, tBodyRotX, lerpFactor);
+      }
+      if (head.current) {
+          head.current.position.y = THREE.MathUtils.lerp(head.current.position.y, tHeadY, lerpFactor);
+          head.current.rotation.x = THREE.MathUtils.lerp(head.current.rotation.x, tHeadRotX, lerpFactor);
+      }
+      
+      // Animate Arm Groups Y and Z
+      if (leftArmGroup.current) {
+          leftArmGroup.current.position.y = THREE.MathUtils.lerp(leftArmGroup.current.position.y, tArmGroupY, lerpFactor);
+          leftArmGroup.current.position.z = THREE.MathUtils.lerp(leftArmGroup.current.position.z, tArmGroupZ, lerpFactor);
+      }
+      if (rightArmGroup.current) {
+          rightArmGroup.current.position.y = THREE.MathUtils.lerp(rightArmGroup.current.position.y, tArmGroupY, lerpFactor);
+          rightArmGroup.current.position.z = THREE.MathUtils.lerp(rightArmGroup.current.position.z, tArmGroupZ, lerpFactor);
+      }
+      
+      // Animate Backpack Y
+      if (backpack.current) backpack.current.position.y = THREE.MathUtils.lerp(backpack.current.position.y, tBackpackY, lerpFactor);
+      
+      // Animate Chest Armor Y
+      if (chestArmor.current) chestArmor.current.position.y = THREE.MathUtils.lerp(chestArmor.current.position.y, tChestArmorY, lerpFactor);
+
+      // Animate Chest Armor Y
+      if (chestArmor.current) chestArmor.current.position.y = THREE.MathUtils.lerp(chestArmor.current.position.y, tChestArmorY, lerpFactor);
+
+      // Rotate Arm Groups (Pivot at Shoulder)
+      if (leftArmGroup.current) {
+          leftArmGroup.current.rotation.x = THREE.MathUtils.lerp(leftArmGroup.current.rotation.x, tLeftArmRotX, lerpFactor);
+      }
+      if (rightArmGroup.current) {
+          rightArmGroup.current.rotation.x = THREE.MathUtils.lerp(rightArmGroup.current.rotation.x, tRightArmRotX, lerpFactor);
+      }
+      
+      // Reset mesh rotation (optional, but good for safety if we switched logic)
+      if (leftArm.current) leftArm.current.rotation.x = 0;
+      if (rightArm.current) rightArm.current.rotation.x = 0;
+      
+      if (leftLeg.current) {
+          leftLeg.current.rotation.x = THREE.MathUtils.lerp(leftLeg.current.rotation.x, tLeftLegRotX, lerpFactor);
+          leftLeg.current.position.z = THREE.MathUtils.lerp(leftLeg.current.position.z, tLeftLegPosZ, lerpFactor);
+      }
+      if (rightLeg.current) {
+          rightLeg.current.rotation.x = THREE.MathUtils.lerp(rightLeg.current.rotation.x, tRightLegRotX, lerpFactor);
+          rightLeg.current.position.z = THREE.MathUtils.lerp(rightLeg.current.position.z, tRightLegPosZ, lerpFactor);
+      }
+
+      // Sync Model Position & Rotation (No lerp for position sync to avoid lag)
+      group.current.position.set(player.x, player.y, player.z);
+      group.current.rotation.set(0, player.rotationY + Math.PI, 0);
   });
   
   return (
-    <group ref={group} position={[player.x, player.y, player.z]} rotation={[0, player.rotationY + Math.PI, 0]}>
+    <group ref={group}>
       {/* Torso */}
       <mesh ref={body} castShadow receiveShadow position={[0, 0.9, 0]} userData={{ playerId: player.id }}>
         <boxGeometry args={[0.6, 0.7, 0.3]} />
@@ -67,7 +209,7 @@ function PlayerModel({ player, isLocal }: { player: any, isLocal: boolean }) {
       </mesh>
       
       {/* Chest Armor */}
-      <mesh castShadow receiveShadow position={[0, 1.0, 0.16]}>
+      <mesh ref={chestArmor} castShadow receiveShadow position={[0, 1.0, 0.16]}>
         <boxGeometry args={[0.4, 0.4, 0.1]} />
         <meshStandardMaterial color={darkColor} roughness={0.5} metalness={0.8} />
       </mesh>
@@ -86,13 +228,13 @@ function PlayerModel({ player, isLocal }: { player: any, isLocal: boolean }) {
       </group>
 
       {/* Arms */}
-      <group position={[-0.45, 1.1, 0]}>
+      <group ref={leftArmGroup} position={[-0.45, 1.1, 0]}>
         <mesh ref={leftArm} castShadow position={[0, -0.3, 0]}>
             <boxGeometry args={[0.2, 0.6, 0.2]} />
             <meshStandardMaterial color={darkColor} roughness={0.5} metalness={0.5} />
         </mesh>
       </group>
-      <group position={[0.45, 1.1, 0]}>
+      <group ref={rightArmGroup} position={[0.45, 1.1, 0]}>
         <mesh ref={rightArm} castShadow position={[0, -0.3, 0]}>
             <boxGeometry args={[0.2, 0.6, 0.2]} />
             <meshStandardMaterial color={darkColor} roughness={0.5} metalness={0.5} />
@@ -114,13 +256,15 @@ function PlayerModel({ player, isLocal }: { player: any, isLocal: boolean }) {
       </group>
       
       {/* Backpack / Jetpack */}
-      <mesh castShadow position={[0, 1.0, -0.2]}>
+      <mesh ref={backpack} castShadow position={[0, 1.0, -0.2]}>
          <boxGeometry args={[0.4, 0.5, 0.15]} />
          <meshStandardMaterial color="#374151" roughness={0.7} />
       </mesh>
     </group>
   );
 }
+
+
 
 const OBSTACLES = [
     // --- Outer Walls ---
@@ -159,7 +303,7 @@ function Map() {
       {/* Floor with Grid */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
         <planeGeometry args={[100, 100]} />
-        <meshStandardMaterial color="#1f2937" roughness={0.8} metalness={0.2} />
+        <meshStandardMaterial color="#15803d" roughness={0.8} metalness={0.1} />
       </mesh>
       <gridHelper args={[100, 100, 0x444444, 0x222222]} position={[0, 0.01, 0]} />
       
@@ -242,14 +386,14 @@ function PlayerControls({ isThirdPerson, toggleView }: { isThirdPerson: boolean,
     if (!player || !room || !isLocked) return;
 
     // --- Physics Constants ---
-    const GRAVITY = 20;
+    const GRAVITY = 30;
     const JUMP_FORCE = 8;
     
     const isCrouching = keys.current['ControlLeft'];
     const isSprinting = keys.current['ShiftLeft'] && !isCrouching;
     
-    const MOVE_SPEED = isCrouching ? 4 : (isSprinting ? 18 : 10);
-    const CAMERA_HEIGHT = isCrouching ? 1.0 : 1.6;
+    const MOVE_SPEED = isCrouching ? 3 : (isSprinting ? 8 : 5);
+    const CAMERA_HEIGHT = isCrouching ? 1.0 : 1.45;
 
     // --- Movement Input ---
     const direction = new THREE.Vector3();
@@ -301,47 +445,67 @@ function PlayerControls({ isThirdPerson, toggleView }: { isThirdPerson: boolean,
     // Y Movement (Gravity/Jump)
     newPos.y += velocity.current.y * delta;
     
-    // Ground Check (Simple floor at y=0)
+    // Ground Check Logic
+    let onGround = false;
+
+    // 1. Check Floor
     if (newPos.y <= 0) {
         newPos.y = 0;
-        isGrounded.current = true;
+        onGround = true;
         velocity.current.y = 0;
     } else {
-        isGrounded.current = false;
-        // Check ceiling/obstacle top collisions if needed, but for now just floor
-        // Actually we should check vertical collision with obstacles too (standing on top)
-        if (checkCollision(newPos)) {
-             // If falling and hit something, land on it
-             if (velocity.current.y < 0) {
-                 // Smart check: if we were above the obstacle before, we land on it.
-                 // Find the obstacle we hit
-                 const hitObs = getCollidingObstacle(newPos);
-                 if (hitObs) {
-                     const obsTop = hitObs.position[1] + hitObs.size[1]/2;
-                     if (oldPos.y >= obsTop) {
+        // 2. Check Obstacles (Falling / Landing)
+        if (velocity.current.y <= 0) {
+             const hitObs = getCollidingObstacle(newPos);
+             if (hitObs) {
+                 const obsTop = hitObs.position[1] + hitObs.size[1]/2;
+                 if (oldPos.y >= obsTop - 0.1) { // Allow slight tolerance
+                     newPos.y = obsTop;
+                     onGround = true;
+                     velocity.current.y = 0;
+                 } else {
+                     // Hit side/bottom
+                     newPos.y = oldPos.y;
+                     velocity.current.y = 0;
+                 }
+             } else {
+                 // 3. Check if we are standing on something (Probe down)
+                 // This prevents flickering when velocity is 0
+                 const probePos = newPos.clone();
+                 probePos.y -= 0.1; // Look slightly down
+                 const groundObs = getCollidingObstacle(probePos);
+                 if (groundObs) {
+                     const obsTop = groundObs.position[1] + groundObs.size[1]/2;
+                     // If we are just above it
+                     if (Math.abs(newPos.y - obsTop) < 0.2) {
                          newPos.y = obsTop;
-                         isGrounded.current = true;
+                         onGround = true;
                          velocity.current.y = 0;
-                     } else {
-                         // Hit side or bottom
-                         newPos.y = oldPos.y;
-                         velocity.current.y = 0; // Bonk head
                      }
                  }
+             }
+        } else {
+            // Jumping up - check ceiling?
+            if (checkCollision(newPos)) {
+                 newPos.y = oldPos.y;
+                 velocity.current.y = 0;
             }
         }
     }
+    
+    isGrounded.current = onGround;
 
     // --- Animation State ---
-    let animState: 'IDLE' | 'WALK' | 'RUN' | 'JUMP' | 'CROUCH' = 'IDLE';
+    let animState: 'IDLE' | 'WALK' | 'RUN' | 'JUMP' | 'CROUCH' | 'CROUCH_WALK' = 'IDLE';
     
     if (isGrounded.current) {
         if (direction.lengthSq() > 0) {
             animState = isSprinting ? 'RUN' : 'WALK';
+            if (isCrouching) animState = 'CROUCH_WALK';
         } else {
             animState = 'IDLE';
+            if (isCrouching) animState = 'CROUCH';
         }
-        if (isCrouching) animState = 'CROUCH';
     } else {
         animState = 'JUMP';
     }
@@ -364,7 +528,7 @@ function PlayerControls({ isThirdPerson, toggleView }: { isThirdPerson: boolean,
         // Actually, for a shooter, we usually want the camera to rotate around the player's head/pivot.
         // Let's calculate position based on rotation.
         
-        const pivot = new THREE.Vector3(player.x, player.y + 1.5, player.z);
+        const pivot = new THREE.Vector3(player.x, player.y + CAMERA_HEIGHT, player.z);
         const relativePos = new THREE.Vector3(1.0, 0, 3.5); // Right, Back (local space)
         
         // Apply full rotation (Yaw + Pitch) to the relative vector? 
@@ -378,14 +542,38 @@ function PlayerControls({ isThirdPerson, toggleView }: { isThirdPerson: boolean,
         const cameraRotation = new THREE.Euler(euler.current.x, euler.current.y, 0, 'YXZ');
         camera.quaternion.setFromEuler(cameraRotation);
         
-        const dist = 3.5;
-        const rightOffset = 1.0;
+        const dist = 2.5; // Closer to character
+        const rightOffset = 0.7; // Slightly tighter to the shoulder
         
-        // Calculate position: Pivot + Back(rotated) + Right(rotated)
+        // Calculate Target Position: Pivot + Back(rotated) + Right(rotated)
         const back = new THREE.Vector3(0, 0, dist).applyEuler(cameraRotation);
         const right = new THREE.Vector3(rightOffset, 0, 0).applyEuler(cameraRotation);
         
-        camera.position.copy(pivot).add(back).add(right);
+        const targetPos = pivot.clone().add(back).add(right);
+        
+        // Camera Collision Check (Raycast from Pivot to Target)
+        const dir = new THREE.Vector3().subVectors(targetPos, pivot);
+        const totalDist = dir.length();
+        dir.normalize();
+        
+        let collisionDist = totalDist;
+        
+        // Simple Raycast against obstacles
+        // We check points along the line from pivot to target
+        const steps = 10;
+        for (let i = 1; i <= steps; i++) {
+            const d = (totalDist / steps) * i;
+            const checkPos = pivot.clone().add(dir.clone().multiplyScalar(d));
+            
+            if (checkCollision(checkPos)) {
+                collisionDist = d - 0.2; // Stop slightly before wall
+                if (collisionDist < 0.5) collisionDist = 0.5; // Min distance
+                break;
+            }
+        }
+        
+        // Set final position based on collision
+        camera.position.copy(pivot).add(dir.multiplyScalar(collisionDist));
         
     } else {
         // First Person Camera
@@ -589,13 +777,19 @@ export default function GameCanvas() {
                   return newPaused;
               });
           }
-          // Try to prevent Ctrl+W
-          if (e.ctrlKey && (e.code === 'KeyW' || e.key === 'w')) {
+          // Try to prevent Ctrl+W, Ctrl+A, Ctrl+S, Ctrl+D (Crouch + Move)
+          // We use e.code for physical keys and e.key for characters
+          if (e.ctrlKey && (
+              ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code) || 
+              ['w', 'a', 's', 'd', 'W', 'A', 'S', 'D'].includes(e.key)
+          )) {
               e.preventDefault();
+              // e.stopPropagation(); // Removed to allow PlayerControls to receive the event
           }
       };
-      window.addEventListener('keydown', handleKeyDown);
-      return () => window.removeEventListener('keydown', handleKeyDown);
+      // Use capture phase to intercept before bubbling
+      window.addEventListener('keydown', handleKeyDown, { capture: true });
+      return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
   }, []);
 
   return (
@@ -634,14 +828,15 @@ export default function GameCanvas() {
             WASD to Move • Mouse to Look • F5 View • ESC to Pause
         </div>
         
-        <Canvas shadows camera={{ position: [0, 2, 5], fov: 75 }} onPointerDown={(e) => {
+        <Canvas shadows camera={{ position: [0, 2, 5], fov: 50 }} onPointerDown={(e) => {
             if (!paused) {
                 (e.target as HTMLElement).requestPointerLock();
                 document.documentElement.requestFullscreen().catch((err) => console.log(err));
             }
         }}>
           <Sky sunPosition={[100, 20, 100]} />
-          <ambientLight intensity={0.3} />
+          <ambientLight intensity={0.8} />
+          <hemisphereLight args={["#ffffff", "#444444", 0.6]} />
           <pointLight position={[10, 10, 10]} castShadow intensity={1.5} shadow-mapSize={[2048, 2048]} />
           <Stars radius={100} depth={50} count={5000} factor={4} saturation={0} fade speed={1} />
           <Map />
@@ -707,9 +902,7 @@ function Tracers() {
                     <bufferGeometry>
                         <bufferAttribute 
                             attach="attributes-position" 
-                            count={2} 
-                            array={new Float32Array([t.start.x, t.start.y, t.start.z, t.end.x, t.end.y, t.end.z])} 
-                            itemSize={3} 
+                            args={[new Float32Array([t.start.x, t.start.y, t.start.z, t.end.x, t.end.y, t.end.z]), 3]} 
                         />
                     </bufferGeometry>
                     <lineBasicMaterial color="yellow" linewidth={2} opacity={0.8} transparent />

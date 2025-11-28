@@ -17,15 +17,15 @@ export default function Home() {
     if (!name) return;
     
     const client = new Client({
-        webSocketFactory: () => new SockJS('http://localhost:8080/ws'),
+        webSocketFactory: () => new SockJS('http://10.142.227.103:8080/ws'),
         onConnect: () => {
             setConnected(true);
             const newPlayer = {
                 id: uuidv4(),
                 name: name,
-                x: 0,
-                y: 1,
-                z: 0,
+                x: 5,
+                y: 2,
+                z: 5,
                 rotationY: 0,
                 health: 100,
                 team: 'NONE',
@@ -33,7 +33,8 @@ export default function Home() {
                 kills: 0,
                 deaths: 0,
                 assists: 0,
-                ping: 0
+                ping: 0,
+                animationState: 'IDLE' as 'IDLE' | 'WALK' | 'RUN' | 'JUMP' | 'CROUCH'
             };
             setPlayer(newPlayer);
             // We need to pass the client to the store, but the store expects a certain shape.
