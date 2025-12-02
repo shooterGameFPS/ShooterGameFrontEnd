@@ -285,23 +285,28 @@ const OBSTACLES: Obstacle[] = [
 
     // --- Portões (Stubs) ---
     // Norte
-    { position: [-6, 4, -28], size: [2, 8, 6], type: 'WALL', texture: 'WALL' },
-    { position: [6, 4, -28], size: [2, 8, 6], type: 'WALL', texture: 'WALL' },
+    { position: [-6, 4, -28], size: [1, 8, 6], type: 'WALL', texture: 'WALL' },
+    { position: [6, 4, -28], size: [1, 8, 6], type: 'WALL', texture: 'WALL' },
     // Sul
-    { position: [-6, 4, 28], size: [2, 8, 6], type: 'WALL', texture: 'WALL' },
-    { position: [6, 4, 28], size: [2, 8, 6], type: 'WALL', texture: 'WALL' },
+    { position: [-6, 4, 28], size: [1, 8, 6], type: 'WALL', texture: 'WALL' },
+    { position: [6, 4, 28], size: [1, 8, 6], type: 'WALL', texture: 'WALL' },
 
     // --- Centro ---
     // Bloco central grande
-    { position: [0, 4, 0], size: [9, 8, 20], type: 'WALL', texture: 'WALL' },
+    { position: [-3, 4, 1.5], size: [6, 8, 15], type: 'WALL', texture: 'WALL' },
 
     // --- Setor Noroeste (Superior Esquerdo) ---
     // Barra horizontal superior
-    { position: [-15, 4, -18], size: [20, 8, 2], type: 'WALL', texture: 'WALL' },
+    { position: [-0.5, 4, -18.5], size: [17, 8, 1], type: 'WALL', texture: 'WALL' },
     // "T" conectado - vertical
-    { position: [-15, 4, -8], size: [2, 8, 18], type: 'WALL', texture: 'WALL' },
+    { position: [-9.5, 4, -15], size: [1, 8, 12], type: 'WALL', texture: 'WALL' },
+    { position: [-15.5, 4, -16.5], size: [1, 8, 7.6], type: 'WALL', texture: 'WALL' },
+    { position: [-15.5, 4, -3.5], size: [1, 8, 11], type: 'WALL', texture: 'WALL' },
+    { position: [-19.8, 4, 1.5], size: [1, 8, 7.5], type: 'WALL', texture: 'WALL', rotation: [0, Math.PI / 2, 0] },
     // Pequena vertical na parede oeste
-    { position: [-26, 4, -15], size: [2, 8, 8], type: 'WALL', texture: 'WALL' },
+    { position: [-24.2, 4, -18.5], size: [1, 8, 10.1], type: 'WALL', texture: 'WALL',rotation: [0, Math.PI / 2, 0] },
+    { position: [-24.2, 4, -4.5], size: [1, 8, 10.1], type: 'WALL', texture: 'WALL',rotation: [0, Math.PI / 2, 0] },
+    { position: [-23.4, 4, -12], size: [1, 8, 6], type: 'WALL', texture: 'WALL' },
 
     // --- Setor Nordeste (Superior Direito) ---
     // Barra horizontal longa superior
@@ -310,6 +315,7 @@ const OBSTACLES: Obstacle[] = [
     { position: [27, 4, -5], size: [1, 8, 8], type: 'WALL', texture: 'WALL', rotation: [0, Math.PI / 2, 0] },
     
     { position: [15, 4, -15], size: [1, 8, 6], type: 'WALL', texture: 'WALL', rotation: [0, Math.PI / 2, 0] },
+    { position: [4.5, 4, -12.5], size: [1, 8, 15], type: 'WALL', texture: 'WALL', rotation: [0, Math.PI / 2, 0] },
     
     { position: [18, 4, -12.5], size: [1, 8, 6], type: 'WALL', texture: 'WALL' },
     
@@ -319,16 +325,17 @@ const OBSTACLES: Obstacle[] = [
 
     // --- Setor Sudoeste (Inferior Esquerdo) ---
     // Barra horizontal
-    { position: [-18, 4, 16], size: [14, 8, 2], type: 'WALL', texture: 'WALL' },
+    { position: [-15, 4, 12], size: [12, 8, 1], type: 'WALL', texture: 'WALL', rotation: [0, Math.PI / 2, 0] },
+    { position: [6.4, 4, 13.5], size: [9, 8, 1], type: 'WALL', texture: 'WALL', rotation: [0, Math.PI / 2, 0] },
     // Pequena vertical próxima à parede oeste
-    { position: [-26, 4, 8], size: [2, 8, 8], type: 'WALL', texture: 'WALL' },
+    { position: [-27.5, 4, 12], size: [3, 8, 10], type: 'WALL', texture: 'WALL' },
 
     // --- Setor Sudeste (Inferior Direito) ---
     // "L" invertido
-    { position: [18, 4, 18], size: [2, 8, 16], type: 'WALL', texture: 'WALL' }, // Vertical
-    { position: [24, 4, 10], size: [10, 8, 2], type: 'WALL', texture: 'WALL' }, // Horizontal
+    { position: [12.7, 4, 13], size: [1, 8, 10], type: 'WALL', texture: 'WALL' }, // Vertical
+    { position: [17.8, 4, 7.5], size: [11.3, 8, 1], type: 'WALL', texture: 'WALL' }, // Horizontal
     // Vertical extra no canto
-    { position: [12, 4, 22], size: [2, 8, 10], type: 'WALL', texture: 'WALL' },
+    { position: [-4.6, 4, 17.5], size: [1, 8, 21], type: 'WALL', texture: 'WALL', rotation: [0, Math.PI / 2, 0] },
 ];
 
 function TexturedObstacle({ obs, textures }: { obs: Obstacle, textures: any }) {
