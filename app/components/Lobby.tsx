@@ -16,7 +16,7 @@ export default function Lobby() {
   const [joinPassword, setJoinPassword] = useState('');
 
   useEffect(() => {
-    fetch('http://10.142.227.103:8080/api/rooms')
+    fetch('http://localhost:8080/api/rooms')
       .then(res => res.json())
       .then(data => setRooms(data))
       .catch(err => console.error(err));

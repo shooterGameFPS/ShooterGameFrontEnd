@@ -2,767 +2,936 @@
 
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { PointerLockControls, Stars, Sky, SoftShadows } from '@react-three/drei';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, Suspense, useMemo } from 'react';
 import { useGameStore } from '../store';
 import Scoreboard from './Scoreboard';
 import * as THREE from 'three';
+import { TextureLoader } from 'three';
+import { useLoader } from '@react-three/fiber';
 
 function PlayerModel({ player, isLocal }: { player: any, isLocal: boolean }) {
-  const color = player.team === 'RED' ? '#ef4444' : player.team === 'BLUE' ? '#3b82f6' : '#ff00ff';
-  const darkColor = '#1f2937';
-  
-  const group = useRef<THREE.Group>(null);
-  const leftArm = useRef<THREE.Mesh>(null);
-  const rightArm = useRef<THREE.Mesh>(null);
-  const leftLeg = useRef<THREE.Mesh>(null);
-  const rightLeg = useRef<THREE.Mesh>(null);
-  const head = useRef<THREE.Group>(null);
-  const body = useRef<THREE.Mesh>(null);
-  const leftArmGroup = useRef<THREE.Group>(null);
-  const rightArmGroup = useRef<THREE.Group>(null);
-  const backpack = useRef<THREE.Mesh>(null);
-  const chestArmor = useRef<THREE.Mesh>(null);
-  
-  useFrame((state) => {
-      if (!group.current) return;
+    const color = player.team === 'RED' ? '#ef4444' : player.team === 'BLUE' ? '#3b82f6' : '#ff00ff';
+    const darkColor = '#1f2937';
 
-      const time = state.clock.getElapsedTime();
-      const animState = player.animationState || 'IDLE';
-      const delta = state.clock.getDelta(); 
-      const lerpFactor = 0.2;
+    const group = useRef<THREE.Group>(null);
+    const leftArm = useRef<THREE.Mesh>(null);
+    const rightArm = useRef<THREE.Mesh>(null);
+    const leftLeg = useRef<THREE.Mesh>(null);
+    const rightLeg = useRef<THREE.Mesh>(null);
+    const head = useRef<THREE.Group>(null);
+    const body = useRef<THREE.Mesh>(null);
+    const leftArmGroup = useRef<THREE.Group>(null);
+    const rightArmGroup = useRef<THREE.Group>(null);
+    const backpack = useRef<THREE.Mesh>(null);
+    const chestArmor = useRef<THREE.Mesh>(null);
 
-      // Default Targets (Idle)
-      let tBodyY = 0.9;
-      let tBodyRotX = 0;
-      let tHeadY = 1.45;
-      let tHeadRotX = 0;
-      let tLeftArmRotX = 0;
-      let tRightArmRotX = 0;
-      let tLeftLegRotX = 0;
-      let tRightLegRotX = 0;
-      let tLeftLegPosZ = 0;
-      let tRightLegPosZ = 0;
-      
-      // New Targets for Arms/Backpack/Armor
-      let tArmGroupY = 1.25; // Raised to align with top of torso (0.9 + 0.35)
-      let tArmGroupZ = 0;
-      let tBackpackY = 1.0;
-      let tChestArmorY = 1.0;
+    useFrame((state) => {
+        if (!group.current) return;
 
-      // Calculate Targets based on State
-      if (animState === 'IDLE') {
-          // Idle Animation (Breathing / Swaying)
-          const breathSpeed = 2;
-          tBodyY = 0.9 + Math.sin(time * breathSpeed) * 0.02;
-          tArmGroupY = 1.25 + Math.sin(time * breathSpeed) * 0.02;
-          tBackpackY = 1.0 + Math.sin(time * breathSpeed) * 0.02;
-          tChestArmorY = 1.0 + Math.sin(time * breathSpeed) * 0.02;
-          tBodyRotX = Math.sin(time * breathSpeed * 0.5) * 0.02;
-          
-          if (leftArm.current) tLeftArmRotX = Math.sin(time * breathSpeed) * 0.05;
-          if (rightArm.current) tRightArmRotX = Math.sin(time * breathSpeed) * 0.05;
+        const time = state.clock.getElapsedTime();
+        const animState = player.animationState || 'IDLE';
+        const delta = state.clock.getDelta();
+        const lerpFactor = 0.2;
 
-      } else if (animState === 'WALK') {
-          const speed = 10;
-          tLeftArmRotX = Math.sin(time * speed) * 0.5;
-          tRightArmRotX = -Math.sin(time * speed) * 0.5;
-          
-          tLeftLegRotX = -Math.sin(time * speed) * 0.5;
-          tRightLegRotX = Math.sin(time * speed) * 0.5;
-          
-          // Leg Z Movement (Stepping)
-          tLeftLegPosZ = Math.sin(time * speed) * 0.2;
-          tRightLegPosZ = -Math.sin(time * speed) * 0.2;
+        // Default Targets (Idle)
+        let tBodyY = 0.9;
+        let tBodyRotX = 0;
+        let tHeadY = 1.45;
+        let tHeadRotX = 0;
+        let tLeftArmRotX = 0;
+        let tRightArmRotX = 0;
+        let tLeftLegRotX = 0;
+        let tRightLegRotX = 0;
+        let tLeftLegPosZ = 0;
+        let tRightLegPosZ = 0;
 
-      } else if (animState === 'RUN') {
-          const speed = 15;
-          tLeftArmRotX = Math.sin(time * speed) * 0.8;
-          tRightArmRotX = -Math.sin(time * speed) * 0.8;
-          
-          tLeftLegRotX = -Math.sin(time * speed) * 0.8;
-          tRightLegRotX = Math.sin(time * speed) * 0.8;
-          
-          tLeftLegPosZ = Math.sin(time * speed) * 0.3;
-          tRightLegPosZ = -Math.sin(time * speed) * 0.3;
-          
-          tBodyRotX = 0.1; // Lean forward slightly
-          tArmGroupZ = 0.05; // Arms move slightly forward with lean
+        // New Targets for Arms/Backpack/Armor
+        let tArmGroupY = 1.25; // Raised to align with top of torso (0.9 + 0.35)
+        let tArmGroupZ = 0;
+        let tBackpackY = 1.0;
+        let tChestArmorY = 1.0;
 
-      } else if (animState === 'JUMP') {
-          tLeftArmRotX = -2.5;
-          tRightArmRotX = -2.5;
-          tLeftLegRotX = 0.5;
-          tRightLegRotX = 0.5;
-          tBodyY = 1.0; // Jump up visual
-          tHeadY = 1.55;
-          tArmGroupY = 1.15; // Raised
-          tBackpackY = 1.1;
-          tChestArmorY = 1.1;
+        // Calculate Targets based on State
+        if (animState === 'IDLE') {
+            // Idle Animation (Breathing / Swaying)
+            const breathSpeed = 2;
+            tBodyY = 0.9 + Math.sin(time * breathSpeed) * 0.02;
+            tArmGroupY = 1.25 + Math.sin(time * breathSpeed) * 0.02;
+            tBackpackY = 1.0 + Math.sin(time * breathSpeed) * 0.02;
+            tChestArmorY = 1.0 + Math.sin(time * breathSpeed) * 0.02;
+            tBodyRotX = Math.sin(time * breathSpeed * 0.5) * 0.02;
 
-      } else if (animState === 'CROUCH') {
-          tBodyY = 0.6;
-          tBodyRotX = 0.2;
-          tHeadY = 1.15;
-          tHeadRotX = -0.2;
-          
-          tArmGroupY = 0.95; // Lower arms but aligned with crouched torso top (0.6 + 0.35)
-          tArmGroupZ = 0.1; // Move arms forward to match body lean
-          tBackpackY = 0.7; // Lower backpack
-          tChestArmorY = 0.7; // Lower chest armor
+            if (leftArm.current) tLeftArmRotX = Math.sin(time * breathSpeed) * 0.05;
+            if (rightArm.current) tRightArmRotX = Math.sin(time * breathSpeed) * 0.05;
 
-          // Tactical Crouch Pose
-          tLeftLegRotX = -1.0; // Deep bend
-          tRightLegRotX = 1.0; // Knee on ground style
-          tLeftLegPosZ = 0.2;
-          tRightLegPosZ = -0.2;
+        } else if (animState === 'WALK') {
+            const speed = 10;
+            tLeftArmRotX = Math.sin(time * speed) * 0.5;
+            tRightArmRotX = -Math.sin(time * speed) * 0.5;
 
-          tLeftArmRotX = -0.5;
-          tRightArmRotX = -0.5;
+            tLeftLegRotX = -Math.sin(time * speed) * 0.5;
+            tRightLegRotX = Math.sin(time * speed) * 0.5;
 
-      } else if (animState === 'CROUCH_WALK') {
-          tBodyY = 0.6;
-          tBodyRotX = 0.2;
-          tHeadY = 1.15;
-          tHeadRotX = -0.2;
-          
-          tArmGroupY = 0.95;
-          tArmGroupZ = 0.1;
-          tBackpackY = 0.7;
-          tChestArmorY = 0.7;
+            // Leg Z Movement (Stepping)
+            tLeftLegPosZ = Math.sin(time * speed) * 0.2;
+            tRightLegPosZ = -Math.sin(time * speed) * 0.2;
 
-          const speed = 8; // Slower than walk
-          // Crouch Walk Animation (smaller steps, kept low)
-          // Arms swing
-          tLeftArmRotX = Math.sin(time * speed) * 0.5 - 0.5; 
-          tRightArmRotX = -Math.sin(time * speed) * 0.5 - 0.5;
-          
-          // Legs swing and step (Duck Walk / Tactical Walk)
-          // Alternate between -1.0 (Forward) and 1.0 (Back/Knee Down)
-          tLeftLegRotX = -Math.sin(time * speed) * 1.0; 
-          tRightLegRotX = Math.sin(time * speed) * 1.0;
-          
-          tLeftLegPosZ = Math.sin(time * speed) * 0.3;
-          tRightLegPosZ = -Math.sin(time * speed) * 0.3;
-      }
+        } else if (animState === 'RUN') {
+            const speed = 15;
+            tLeftArmRotX = Math.sin(time * speed) * 0.8;
+            tRightArmRotX = -Math.sin(time * speed) * 0.8;
 
-      // Apply Lerp
-      if (body.current) {
-          body.current.position.y = THREE.MathUtils.lerp(body.current.position.y, tBodyY, lerpFactor);
-          body.current.rotation.x = THREE.MathUtils.lerp(body.current.rotation.x, tBodyRotX, lerpFactor);
-      }
-      if (head.current) {
-          head.current.position.y = THREE.MathUtils.lerp(head.current.position.y, tHeadY, lerpFactor);
-          head.current.rotation.x = THREE.MathUtils.lerp(head.current.rotation.x, tHeadRotX, lerpFactor);
-      }
-      
-      // Animate Arm Groups Y and Z
-      if (leftArmGroup.current) {
-          leftArmGroup.current.position.y = THREE.MathUtils.lerp(leftArmGroup.current.position.y, tArmGroupY, lerpFactor);
-          leftArmGroup.current.position.z = THREE.MathUtils.lerp(leftArmGroup.current.position.z, tArmGroupZ, lerpFactor);
-      }
-      if (rightArmGroup.current) {
-          rightArmGroup.current.position.y = THREE.MathUtils.lerp(rightArmGroup.current.position.y, tArmGroupY, lerpFactor);
-          rightArmGroup.current.position.z = THREE.MathUtils.lerp(rightArmGroup.current.position.z, tArmGroupZ, lerpFactor);
-      }
-      
-      // Animate Backpack Y
-      if (backpack.current) backpack.current.position.y = THREE.MathUtils.lerp(backpack.current.position.y, tBackpackY, lerpFactor);
-      
-      // Animate Chest Armor Y
-      if (chestArmor.current) chestArmor.current.position.y = THREE.MathUtils.lerp(chestArmor.current.position.y, tChestArmorY, lerpFactor);
+            tLeftLegRotX = -Math.sin(time * speed) * 0.8;
+            tRightLegRotX = Math.sin(time * speed) * 0.8;
 
-      // Animate Chest Armor Y
-      if (chestArmor.current) chestArmor.current.position.y = THREE.MathUtils.lerp(chestArmor.current.position.y, tChestArmorY, lerpFactor);
+            tLeftLegPosZ = Math.sin(time * speed) * 0.3;
+            tRightLegPosZ = -Math.sin(time * speed) * 0.3;
 
-      // Rotate Arm Groups (Pivot at Shoulder)
-      if (leftArmGroup.current) {
-          leftArmGroup.current.rotation.x = THREE.MathUtils.lerp(leftArmGroup.current.rotation.x, tLeftArmRotX, lerpFactor);
-      }
-      if (rightArmGroup.current) {
-          rightArmGroup.current.rotation.x = THREE.MathUtils.lerp(rightArmGroup.current.rotation.x, tRightArmRotX, lerpFactor);
-      }
-      
-      // Reset mesh rotation (optional, but good for safety if we switched logic)
-      if (leftArm.current) leftArm.current.rotation.x = 0;
-      if (rightArm.current) rightArm.current.rotation.x = 0;
-      
-      if (leftLeg.current) {
-          leftLeg.current.rotation.x = THREE.MathUtils.lerp(leftLeg.current.rotation.x, tLeftLegRotX, lerpFactor);
-          leftLeg.current.position.z = THREE.MathUtils.lerp(leftLeg.current.position.z, tLeftLegPosZ, lerpFactor);
-      }
-      if (rightLeg.current) {
-          rightLeg.current.rotation.x = THREE.MathUtils.lerp(rightLeg.current.rotation.x, tRightLegRotX, lerpFactor);
-          rightLeg.current.position.z = THREE.MathUtils.lerp(rightLeg.current.position.z, tRightLegPosZ, lerpFactor);
-      }
+            tBodyRotX = 0.1; // Lean forward slightly
+            tArmGroupZ = 0.05; // Arms move slightly forward with lean
 
-      // Sync Model Position & Rotation (No lerp for position sync to avoid lag)
-      group.current.position.set(player.x, player.y, player.z);
-      group.current.rotation.set(0, player.rotationY + Math.PI, 0);
-  });
-  
-  return (
-    <group ref={group}>
-      {/* Torso */}
-      <mesh ref={body} castShadow receiveShadow position={[0, 0.9, 0]} userData={{ playerId: player.id }}>
-        <boxGeometry args={[0.6, 0.7, 0.3]} />
-        <meshStandardMaterial color={color} roughness={0.3} metalness={0.6} />
-      </mesh>
-      
-      {/* Chest Armor */}
-      <mesh ref={chestArmor} castShadow receiveShadow position={[0, 1.0, 0.16]}>
-        <boxGeometry args={[0.4, 0.4, 0.1]} />
-        <meshStandardMaterial color={darkColor} roughness={0.5} metalness={0.8} />
-      </mesh>
+        } else if (animState === 'JUMP') {
+            tLeftArmRotX = -2.5;
+            tRightArmRotX = -2.5;
+            tLeftLegRotX = 0.5;
+            tRightLegRotX = 0.5;
+            tBodyY = 1.0; // Jump up visual
+            tHeadY = 1.55;
+            tArmGroupY = 1.15; // Raised
+            tBackpackY = 1.1;
+            tChestArmorY = 1.1;
 
-      {/* Head */}
-      <group ref={head} position={[0, 1.45, 0]}>
-          <mesh castShadow receiveShadow>
-             <boxGeometry args={[0.35, 0.35, 0.35]} />
-             <meshStandardMaterial color={color} roughness={0.3} metalness={0.6} />
-          </mesh>
-          {/* Visor */}
-          <mesh position={[0, 0.05, 0.18]}>
-             <boxGeometry args={[0.25, 0.1, 0.05]} />
-             <meshStandardMaterial color="#00ffff" emissive="#00ffff" emissiveIntensity={0.5} />
-          </mesh>
-      </group>
+        } else if (animState === 'CROUCH') {
+            tBodyY = 0.6;
+            tBodyRotX = 0.2;
+            tHeadY = 1.15;
+            tHeadRotX = -0.2;
 
-      {/* Arms */}
-      <group ref={leftArmGroup} position={[-0.45, 1.1, 0]}>
-        <mesh ref={leftArm} castShadow position={[0, -0.3, 0]}>
-            <boxGeometry args={[0.2, 0.6, 0.2]} />
-            <meshStandardMaterial color={darkColor} roughness={0.5} metalness={0.5} />
-        </mesh>
-      </group>
-      <group ref={rightArmGroup} position={[0.45, 1.1, 0]}>
-        <mesh ref={rightArm} castShadow position={[0, -0.3, 0]}>
-            <boxGeometry args={[0.2, 0.6, 0.2]} />
-            <meshStandardMaterial color={darkColor} roughness={0.5} metalness={0.5} />
-        </mesh>
-      </group>
+            tArmGroupY = 0.95; // Lower arms but aligned with crouched torso top (0.6 + 0.35)
+            tArmGroupZ = 0.1; // Move arms forward to match body lean
+            tBackpackY = 0.7; // Lower backpack
+            tChestArmorY = 0.7; // Lower chest armor
 
-      {/* Legs */}
-      <group position={[-0.2, 0.6, 0]}>
-        <mesh ref={leftLeg} castShadow position={[0, -0.3, 0]}>
-            <boxGeometry args={[0.25, 0.6, 0.25]} />
-            <meshStandardMaterial color={darkColor} roughness={0.5} metalness={0.5} />
-        </mesh>
-      </group>
-      <group position={[0.2, 0.6, 0]}>
-        <mesh ref={rightLeg} castShadow position={[0, -0.3, 0]}>
-            <boxGeometry args={[0.25, 0.6, 0.25]} />
-            <meshStandardMaterial color={darkColor} roughness={0.5} metalness={0.5} />
-        </mesh>
-      </group>
-      
-      {/* Backpack / Jetpack */}
-      <mesh ref={backpack} castShadow position={[0, 1.0, -0.2]}>
-         <boxGeometry args={[0.4, 0.5, 0.15]} />
-         <meshStandardMaterial color="#374151" roughness={0.7} />
-      </mesh>
-    </group>
-  );
+            // Tactical Crouch Pose
+            tLeftLegRotX = -1.0; // Deep bend
+            tRightLegRotX = 1.0; // Knee on ground style
+            tLeftLegPosZ = 0.2;
+            tRightLegPosZ = -0.2;
+
+            tLeftArmRotX = -0.5;
+            tRightArmRotX = -0.5;
+
+        } else if (animState === 'CROUCH_WALK') {
+            tBodyY = 0.6;
+            tBodyRotX = 0.2;
+            tHeadY = 1.15;
+            tHeadRotX = -0.2;
+
+            tArmGroupY = 0.95;
+            tArmGroupZ = 0.1;
+            tBackpackY = 0.7;
+            tChestArmorY = 0.7;
+
+            const speed = 8; // Slower than walk
+            // Crouch Walk Animation (smaller steps, kept low)
+            // Arms swing
+            tLeftArmRotX = Math.sin(time * speed) * 0.5 - 0.5;
+            tRightArmRotX = -Math.sin(time * speed) * 0.5 - 0.5;
+
+            // Legs swing and step (Duck Walk / Tactical Walk)
+            // Alternate between -1.0 (Forward) and 1.0 (Back/Knee Down)
+            tLeftLegRotX = -Math.sin(time * speed) * 1.0;
+            tRightLegRotX = Math.sin(time * speed) * 1.0;
+
+            tLeftLegPosZ = Math.sin(time * speed) * 0.3;
+            tRightLegPosZ = -Math.sin(time * speed) * 0.3;
+        }
+
+        // Apply Lerp
+        if (body.current) {
+            body.current.position.y = THREE.MathUtils.lerp(body.current.position.y, tBodyY, lerpFactor);
+            body.current.rotation.x = THREE.MathUtils.lerp(body.current.rotation.x, tBodyRotX, lerpFactor);
+        }
+        if (head.current) {
+            head.current.position.y = THREE.MathUtils.lerp(head.current.position.y, tHeadY, lerpFactor);
+            head.current.rotation.x = THREE.MathUtils.lerp(head.current.rotation.x, tHeadRotX, lerpFactor);
+        }
+
+        // Animate Arm Groups Y and Z
+        if (leftArmGroup.current) {
+            leftArmGroup.current.position.y = THREE.MathUtils.lerp(leftArmGroup.current.position.y, tArmGroupY, lerpFactor);
+            leftArmGroup.current.position.z = THREE.MathUtils.lerp(leftArmGroup.current.position.z, tArmGroupZ, lerpFactor);
+        }
+        if (rightArmGroup.current) {
+            rightArmGroup.current.position.y = THREE.MathUtils.lerp(rightArmGroup.current.position.y, tArmGroupY, lerpFactor);
+            rightArmGroup.current.position.z = THREE.MathUtils.lerp(rightArmGroup.current.position.z, tArmGroupZ, lerpFactor);
+        }
+
+        // Animate Backpack Y
+        if (backpack.current) backpack.current.position.y = THREE.MathUtils.lerp(backpack.current.position.y, tBackpackY, lerpFactor);
+
+        // Animate Chest Armor Y
+        if (chestArmor.current) chestArmor.current.position.y = THREE.MathUtils.lerp(chestArmor.current.position.y, tChestArmorY, lerpFactor);
+
+        // Animate Chest Armor Y
+        if (chestArmor.current) chestArmor.current.position.y = THREE.MathUtils.lerp(chestArmor.current.position.y, tChestArmorY, lerpFactor);
+
+        // Rotate Arm Groups (Pivot at Shoulder)
+        if (leftArmGroup.current) {
+            leftArmGroup.current.rotation.x = THREE.MathUtils.lerp(leftArmGroup.current.rotation.x, tLeftArmRotX, lerpFactor);
+        }
+        if (rightArmGroup.current) {
+            rightArmGroup.current.rotation.x = THREE.MathUtils.lerp(rightArmGroup.current.rotation.x, tRightArmRotX, lerpFactor);
+        }
+
+        // Reset mesh rotation (optional, but good for safety if we switched logic)
+        if (leftArm.current) leftArm.current.rotation.x = 0;
+        if (rightArm.current) rightArm.current.rotation.x = 0;
+
+        if (leftLeg.current) {
+            leftLeg.current.rotation.x = THREE.MathUtils.lerp(leftLeg.current.rotation.x, tLeftLegRotX, lerpFactor);
+            leftLeg.current.position.z = THREE.MathUtils.lerp(leftLeg.current.position.z, tLeftLegPosZ, lerpFactor);
+        }
+        if (rightLeg.current) {
+            rightLeg.current.rotation.x = THREE.MathUtils.lerp(rightLeg.current.rotation.x, tRightLegRotX, lerpFactor);
+            rightLeg.current.position.z = THREE.MathUtils.lerp(rightLeg.current.position.z, tRightLegPosZ, lerpFactor);
+        }
+
+        // Sync Model Position & Rotation (No lerp for position sync to avoid lag)
+        group.current.position.set(player.x, player.y, player.z);
+        group.current.rotation.set(0, player.rotationY + Math.PI, 0);
+    });
+
+    return (
+        <group ref={group}>
+            {/* Torso */}
+            <mesh ref={body} castShadow receiveShadow position={[0, 0.9, 0]} userData={{ playerId: player.id }}>
+                <boxGeometry args={[0.6, 0.7, 0.3]} />
+                <meshStandardMaterial color={color} roughness={0.3} metalness={0.6} />
+            </mesh>
+
+            {/* Chest Armor */}
+            <mesh ref={chestArmor} castShadow receiveShadow position={[0, 1.0, 0.16]}>
+                <boxGeometry args={[0.4, 0.4, 0.1]} />
+                <meshStandardMaterial color={darkColor} roughness={0.5} metalness={0.8} />
+            </mesh>
+
+            {/* Head */}
+            <group ref={head} position={[0, 1.45, 0]}>
+                <mesh castShadow receiveShadow>
+                    <boxGeometry args={[0.35, 0.35, 0.35]} />
+                    <meshStandardMaterial color={color} roughness={0.3} metalness={0.6} />
+                </mesh>
+                {/* Visor */}
+                <mesh position={[0, 0.05, 0.18]}>
+                    <boxGeometry args={[0.25, 0.1, 0.05]} />
+                    <meshStandardMaterial color="#00ffff" emissive="#00ffff" emissiveIntensity={0.5} />
+                </mesh>
+            </group>
+
+            {/* Arms */}
+            <group ref={leftArmGroup} position={[-0.45, 1.1, 0]}>
+                <mesh ref={leftArm} castShadow position={[0, -0.3, 0]}>
+                    <boxGeometry args={[0.2, 0.6, 0.2]} />
+                    <meshStandardMaterial color={darkColor} roughness={0.5} metalness={0.5} />
+                </mesh>
+            </group>
+            <group ref={rightArmGroup} position={[0.45, 1.1, 0]}>
+                <mesh ref={rightArm} castShadow position={[0, -0.3, 0]}>
+                    <boxGeometry args={[0.2, 0.6, 0.2]} />
+                    <meshStandardMaterial color={darkColor} roughness={0.5} metalness={0.5} />
+                </mesh>
+            </group>
+
+            {/* Legs */}
+            <group position={[-0.2, 0.6, 0]}>
+                <mesh ref={leftLeg} castShadow position={[0, -0.3, 0]}>
+                    <boxGeometry args={[0.25, 0.6, 0.25]} />
+                    <meshStandardMaterial color={darkColor} roughness={0.5} metalness={0.5} />
+                </mesh>
+            </group>
+            <group position={[0.2, 0.6, 0]}>
+                <mesh ref={rightLeg} castShadow position={[0, -0.3, 0]}>
+                    <boxGeometry args={[0.25, 0.6, 0.25]} />
+                    <meshStandardMaterial color={darkColor} roughness={0.5} metalness={0.5} />
+                </mesh>
+            </group>
+
+            {/* Backpack / Jetpack */}
+            <mesh ref={backpack} castShadow position={[0, 1.0, -0.2]}>
+                <boxGeometry args={[0.4, 0.5, 0.15]} />
+                <meshStandardMaterial color="#374151" roughness={0.7} />
+            </mesh>
+        </group>
+    );
 }
 
 
 
-const OBSTACLES = [
-    // --- Outer Boundaries (120x120) ---
-    { position: [0, 5, 60], size: [120, 10, 2], type: 'WALL' }, // South (T Spawn Back)
-    { position: [0, 5, -60], size: [120, 10, 2], type: 'WALL' },  // North (CT Spawn Back)
-    { position: [-60, 5, 0], size: [2, 10, 120], type: 'WALL' }, // West (B/Tunnels Back)
-    { position: [60, 5, 0], size: [2, 10, 120], type: 'WALL' },  // East (Long A Back)
+interface Obstacle {
+    position: number[];
+    size: number[];
+    type: string;
+    texture?: string;
+    rotation?: number[];
+}
 
-    // --- T Spawn Area (South) ---
-    { position: [0, 1, 50], size: [40, 2, 10], type: 'PLATFORM' }, // T Spawn Platform
-    // T Ramp (Rotated)
-    { position: [0, 1.5, 42], size: [20, 0.5, 8], type: 'PLATFORM', rotation: [0.2, 0, 0] }, // T Ramp Slope
-    { position: [15, 1, 50], size: [2, 2, 2], type: 'PLANT' }, // T Spawn Bush
-    { position: [-15, 1, 50], size: [2, 2, 2], type: 'PLANT' }, // T Spawn Bush
+const OBSTACLES: Obstacle[] = [
+    // --- Outer Boundaries (60x60) ---
+    { position: [0, 7.5, 30], size: [60, 15, 2], type: 'WALL', texture: 'WALL' },
+    { position: [0, 7.5, -30], size: [60, 15, 2], type: 'WALL', texture: 'WALL' },
+    { position: [-30, 7.5, 0], size: [2, 15, 60], type: 'WALL', texture: 'WALL' },
+    { position: [30, 7.5, 0], size: [2, 15, 60], type: 'WALL', texture: 'WALL' },
 
-    // --- Long A (East) ---
-    { position: [40, 3, 20], size: [2, 6, 40], type: 'WALL' }, // Long A Left Wall
-    { position: [55, 3, 20], size: [2, 6, 40], type: 'WALL' }, // Long A Right Wall
-    { position: [47.5, 0.5, -20], size: [15, 1, 15], type: 'PLATFORM' }, // Pit
-    { position: [45, 1.5, -35], size: [3, 3, 3], type: 'CRATE' }, // Pit Crate
-    { position: [40, 3, -40], size: [2, 6, 20], type: 'WALL' }, // Long Doors Wall
-    // Long A Ramp out of Pit
-    { position: [47.5, 1, -10], size: [10, 0.5, 8], type: 'PLATFORM', rotation: [-0.2, 0, 0] }, // Pit Ramp
+    // --- Center Structure ---
+    // Large central pillar (The grey rectangle in the middle)
+    { position: [0, 4, 0], size: [6, 8, 20], type: 'WALL', texture: 'WALL' },
 
-    // --- A Site (North East) ---
-    { position: [30, 1, -30], size: [20, 2, 20], type: 'PLATFORM' }, // A Site Plat
-    { position: [30, 3, -30], size: [3, 2, 3], type: 'CRATE' }, // A Site Crate 1
-    { position: [35, 3, -25], size: [3, 2, 3], type: 'CRATE' }, // A Site Crate 2
-    { position: [25, 3, -10], size: [2, 6, 20], type: 'WALL' }, // Short A Wall (Catwalk)
+    // --- North Sector (Top) ---
+    // Top Gate Left
+    { position: [-6, 4, -28], size: [2, 8, 4], type: 'WALL', texture: 'WALL' },
+    // Top Gate Right
+    { position: [6, 4, -28], size: [2, 8, 4], type: 'WALL', texture: 'WALL' },
 
-    // --- Short A / Catwalk ---
-    { position: [15, 2, -10], size: [10, 1, 30], type: 'PLATFORM' }, // Catwalk Floor
-    // Catwalk Stairs (Simplified as small platforms)
-    { position: [15, 0.5, 6], size: [10, 0.5, 2], type: 'PLATFORM' }, // Step 1
-    { position: [15, 1.0, 8], size: [10, 0.5, 2], type: 'PLATFORM' }, // Step 2
-    { position: [15, 1.5, 10], size: [10, 0.5, 2], type: 'PLATFORM' }, // Step 3
+    // --- West Sector (Left) ---
+    // Top-Left Horizontal Bar
+    { position: [-20, 4, -18], size: [16, 8, 2], type: 'WALL', texture: 'WALL' },
     
-    // --- Mid (Center) ---
-    { position: [-5, 3, 0], size: [2, 6, 40], type: 'WALL' }, // Mid Left Wall
-    { position: [5, 3, 0], size: [2, 6, 40], type: 'WALL' },  // Mid Right Wall
-    // Mid Doors Frame
-    { position: [0, 4, 10], size: [10, 2, 2], type: 'WALL' }, // Top
-    { position: [-4, 2, 10], size: [2, 4, 2], type: 'WALL' }, // Left Frame
-    { position: [4, 2, 10], size: [2, 4, 2], type: 'WALL' }, // Right Frame
-    
-    { position: [0, 1.5, -5], size: [3, 3, 3], type: 'CRATE' }, // Xbox (Mid Box)
+    // Mid-Left Vertical Bar
+    { position: [-18, 4, -8], size: [2, 8, 12], type: 'WALL', texture: 'WALL' },
+    // Mid-Left Horizontal Bar (Connected to Vertical)
+    { position: [-12, 4, -2], size: [10, 8, 2], type: 'WALL', texture: 'WALL' },
 
-    // --- B Site (North West) ---
-    { position: [-35, 1, -30], size: [25, 2, 25], type: 'PLATFORM' }, // B Site Plat
-    { position: [-35, 3, -30], size: [3, 2, 3], type: 'CRATE' }, // B Site Crate 1
-    { position: [-30, 3, -35], size: [3, 2, 3], type: 'CRATE' }, // B Site Crate 2
-    // B Doors Frame
-    { position: [-20, 4, -20], size: [2, 2, 10], type: 'WALL' }, // Top
-    { position: [-20, 2, -16], size: [2, 4, 2], type: 'WALL' }, // Side 1
-    { position: [-20, 2, -24], size: [2, 4, 2], type: 'WALL' }, // Side 2
+    // Bottom-Left Vertical Bar
+    { position: [-18, 4, 15], size: [2, 8, 14], type: 'WALL', texture: 'WALL' },
+    // Bottom-Left Long Horizontal Bar
+    { position: [-8, 4, 22], size: [22, 8, 2], type: 'WALL', texture: 'WALL' },
 
-    { position: [-30, 3, -15], size: [10, 6, 2], type: 'WALL' }, // B Window Wall
-    { position: [-30, 1.5, -15], size: [4, 1, 2], type: 'PLATFORM' }, // B Window Ledge
+    // Far-Left Isolated Block
+    { position: [-27, 4, 15], size: [4, 8, 12], type: 'WALL', texture: 'WALL' },
+    // Small vertical block above the far-left one
+    { position: [-22, 4, -5], size: [2, 8, 6], type: 'WALL', texture: 'WALL' },
 
-    // --- Tunnels (West) ---
-    { position: [-30, 3, 10], size: [20, 6, 2], type: 'WALL' }, // Upper Tunnel Wall South
-    { position: [-30, 3, 30], size: [20, 6, 2], type: 'WALL' }, // Upper Tunnel Wall North
-    { position: [-40, 6, 20], size: [20, 1, 40], type: 'PLATFORM' }, // Tunnel Roof (Visual)
-    { position: [-25, 1.5, 20], size: [3, 3, 3], type: 'CRATE' }, // Tunnel Crate
-    // Tunnel Stairs
-    { position: [-25, 0.5, 10], size: [8, 0.5, 2], type: 'PLATFORM' }, // Step 1
-    { position: [-25, 1.0, 8], size: [8, 0.5, 2], type: 'PLATFORM' }, // Step 2
+    // --- East Sector (Right) ---
+    // Top-Right Horizontal Bar
+    { position: [20, 4, -18], size: [16, 8, 2], type: 'WALL', texture: 'WALL' },
 
-    // --- CT Spawn (North) ---
-    { position: [0, 1, -50], size: [20, 2, 10], type: 'PLATFORM' }, // CT Spawn Plat
-    { position: [0, 3, -40], size: [20, 6, 2], type: 'WALL' }, // CT Spawn Front Wall
+    // Mid-Right Vertical Bar (Longer)
+    { position: [18, 4, -5], size: [2, 8, 18], type: 'WALL', texture: 'WALL' },
+    // Mid-Right Horizontal Bar (Connected)
+    { position: [12, 4, 4], size: [10, 8, 2], type: 'WALL', texture: 'WALL' },
+
+    // Bottom-Right Vertical Bar
+    { position: [18, 4, 20], size: [2, 8, 10], type: 'WALL', texture: 'WALL' },
+    // Bottom-Right Horizontal Bar
+    { position: [24, 4, 16], size: [10, 8, 2], type: 'WALL', texture: 'WALL' },
+
+    // Far-Right Isolated Block (Small horizontal)
+    { position: [27, 4, 0], size: [4, 8, 2], type: 'WALL', texture: 'WALL' },
+
+    // --- South Sector (Bottom) ---
+    // Bottom Gate Left
+    { position: [-6, 4, 28], size: [2, 8, 4], type: 'WALL', texture: 'WALL' },
+    // Bottom Gate Right
+    { position: [6, 4, 28], size: [2, 8, 4], type: 'WALL', texture: 'WALL' },
 ];
 
-function Map() {
-  return (
-    <group>
-      {/* Floor with Grid */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
-        <planeGeometry args={[120, 120]} />
-        <meshStandardMaterial color="#e6c288" roughness={0.9} metalness={0.1} />
-      </mesh>
-      <gridHelper args={[120, 120, 0x8b4513, 0xd2b48c]} position={[0, 0.01, 0]} />
-      
-      {/* Obstacles */}
-      {OBSTACLES.map((obs, i) => (
-          <mesh 
-            key={i} 
-            position={obs.position as [number, number, number]} 
+function TexturedObstacle({ obs, textures }: { obs: Obstacle, textures: any }) {
+    // Select base texture
+    let baseMap = null;
+    if (obs.texture === 'WALL') baseMap = textures.wall;
+    else if (obs.texture === 'ROOF') baseMap = textures.roof;
+    else if (obs.texture === 'FLOOR') baseMap = textures.floor;
+    else if (obs.texture === 'DOOR') baseMap = textures.door;
+    else if (obs.texture === 'CRATE') baseMap = textures.wood;
+    else if (obs.type === 'CRATE') baseMap = textures.wood;
+    else if (obs.type === 'WALL') baseMap = textures.wall;
+
+    const materials = useMemo(() => {
+        if (!baseMap) {
+            const color = obs.type === 'CRATE' ? '#8b4513' : (obs.type === 'PLATFORM' ? '#e6c288' : (obs.type === 'PLANT' ? '#228b22' : '#d2b48c'));
+            return <meshStandardMaterial color={color} roughness={0.8} metalness={0.2} />;
+        }
+
+        if (obs.texture === 'DOOR') {
+            // Door: 1x1 mapping, no tiling
+            const texDoor = baseMap.clone();
+            texDoor.wrapS = texDoor.wrapT = THREE.ClampToEdgeWrapping;
+            texDoor.repeat.set(1, 1);
+            texDoor.rotation = 0; // Ensure no rotation
+
+            const matDoor = new THREE.MeshStandardMaterial({ map: texDoor, roughness: 0.8, metalness: 0.2 });
+            const matEdge = new THREE.MeshStandardMaterial({ color: '#4a3728', roughness: 0.9 }); // Dark wood for edges
+            return matDoor;
+        }
+
+        // Tiling logic
+        const scale = 0.5;
+        const [w, h, d] = obs.size;
+
+        // Clone textures for different faces
+        const texFront = baseMap.clone();
+        texFront.wrapS = texFront.wrapT = THREE.RepeatWrapping;
+        texFront.repeat.set(w * scale, h * scale);
+
+        const texSide = baseMap.clone();
+        texSide.wrapS = texSide.wrapT = THREE.RepeatWrapping;
+        texSide.repeat.set(d * scale, h * scale);
+
+        const texTop = baseMap.clone();
+        texTop.wrapS = texTop.wrapT = THREE.RepeatWrapping;
+        texTop.repeat.set(w * scale, d * scale);
+
+        const matFront = new THREE.MeshStandardMaterial({ map: texFront, roughness: 0.8, metalness: 0.2 });
+        const matSide = new THREE.MeshStandardMaterial({ map: texSide, roughness: 0.8, metalness: 0.2 });
+        const matTop = new THREE.MeshStandardMaterial({ map: texTop, roughness: 0.8, metalness: 0.2 });
+
+        // Order: Right, Left, Top, Bottom, Front, Back
+        return [matSide, matSide, matTop, matTop, matFront, matFront];
+
+    }, [baseMap, obs.size, obs.texture, obs.type]);
+
+    return (
+        <mesh
+            position={obs.position as [number, number, number]}
             rotation={obs.rotation ? (obs.rotation as [number, number, number]) : [0, 0, 0]}
-            castShadow 
+            castShadow
             receiveShadow
-          >
+            // @ts-ignore
+            material={materials}
+        >
             <boxGeometry args={obs.size as [number, number, number]} />
-            <meshStandardMaterial 
-                color={
-                    obs.type === 'CRATE' ? '#8b4513' : 
-                    (obs.type === 'PLATFORM' ? '#e6c288' : 
-                    (obs.type === 'PLANT' ? '#228b22' : '#d2b48c'))
-                } 
-                roughness={obs.type === 'CRATE' ? 0.9 : 0.8}
-                metalness={obs.type === 'CRATE' ? 0.1 : 0.2}
-            />
-          </mesh>
-      ))}
-    </group>
-  );
+        </mesh>
+    );
+}
+
+function Map() {
+    const [wallTex, roofTex, floorTex, doorTex, woodTex] = useLoader(TextureLoader, [
+        '/texturas/parede.jpg',
+        '/texturas/telhado.jpg',
+        '/texturas/chao.jpg',
+        '/texturas/porta.png',
+        '/texturas/madeira.jpg'
+    ]);
+
+    // Configure textures
+    wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
+    floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+    roofTex.wrapS = roofTex.wrapT = THREE.RepeatWrapping;
+    woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping;
+
+    const textures = useMemo(() => ({
+        wall: wallTex,
+        roof: roofTex,
+        floor: floorTex,
+        door: doorTex,
+        wood: woodTex
+    }), [wallTex, roofTex, floorTex, doorTex, woodTex]);
+
+    return (
+        <group>
+            {/* Floor with Grid */}
+            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
+                <planeGeometry args={[60, 60]} />
+                <meshStandardMaterial map={floorTex} roughness={0.9} metalness={0.1} />
+            </mesh>
+
+            {/* Obstacles */}
+            {OBSTACLES.map((obs, i) => (
+                <TexturedObstacle key={i} obs={obs} textures={textures} />
+            ))}
+        </group>
+    );
 }
 
 import PauseMenu from './PauseMenu';
 
 function PlayerControls({ isThirdPerson, toggleView }: { isThirdPerson: boolean, toggleView: () => void }) {
-  const { player, stompClient, room, settings } = useGameStore();
-  const { camera, gl } = useThree();
-  const keys = useRef<{ [key: string]: boolean }>({});
-  const lastUpdate = useRef(0);
-  const [isLocked, setIsLocked] = useState<boolean>(false);
-  const euler = useRef(new THREE.Euler(0, 0, 0, 'YXZ'));
-  
-  // Physics State
-  const velocity = useRef(new THREE.Vector3(0, 0, 0));
-  const isGrounded = useRef(false);
-  const PLAYER_HEIGHT = 1.6;
-  const PLAYER_RADIUS = 0.3;
+    const { player, stompClient, room, settings } = useGameStore();
+    const { camera, gl } = useThree();
+    const keys = useRef<{ [key: string]: boolean }>({});
+    const lastUpdate = useRef(0);
+    const [isLocked, setIsLocked] = useState<boolean>(false);
+    const euler = useRef(new THREE.Euler(0, 0, 0, 'YXZ'));
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
-            e.preventDefault();
-        }
-        if (e.code === 'F5') {
-            e.preventDefault();
-            toggleView();
-        }
-        keys.current[e.code] = true;
-    };
-    const handleKeyUp = (e: KeyboardEvent) => keys.current[e.code] = false;
-    
-    const handleMouseMove = (e: MouseEvent) => {
-        if (!isLocked) return;
-        
-        const scale = 0.002;
-        euler.current.setFromQuaternion(camera.quaternion);
-        
-        euler.current.y -= e.movementX * scale * settings.sensitivityX;
-        euler.current.x -= e.movementY * scale * settings.sensitivityY;
-        
-        euler.current.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, euler.current.x));
-        
-        camera.quaternion.setFromEuler(euler.current);
-    };
+    // Physics State
+    const velocity = useRef(new THREE.Vector3(0, 0, 0));
+    const isGrounded = useRef(false);
+    const PLAYER_HEIGHT = 1.6;
+    const PLAYER_RADIUS = 0.3;
 
-    const onLockChange = () => {
-        setIsLocked(!!document.pointerLockElement);
-    };
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+                e.preventDefault();
+            }
+            if (e.code === 'F5') {
+                e.preventDefault();
+                toggleView();
+            }
+            keys.current[e.code] = true;
+        };
+        const handleKeyUp = (e: KeyboardEvent) => keys.current[e.code] = false;
 
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
-    document.addEventListener('mousemove', handleMouseMove);
-    document.addEventListener('pointerlockchange', onLockChange);
+        const handleMouseMove = (e: MouseEvent) => {
+            if (!isLocked) return;
 
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
-      document.removeEventListener('mousemove', handleMouseMove);
-      document.removeEventListener('pointerlockchange', onLockChange);
-    };
-  }, [isLocked, settings, camera, toggleView]);
+            const scale = 0.002;
+            euler.current.setFromQuaternion(camera.quaternion);
 
-  useFrame((state, delta) => {
-    if (!player || !room || !isLocked) return;
+            euler.current.y -= e.movementX * scale * settings.sensitivityX;
+            euler.current.x -= e.movementY * scale * settings.sensitivityY;
 
-    // --- Physics Constants ---
-    const GRAVITY = 30;
-    const JUMP_FORCE = 8;
-    
-    const isCrouching = keys.current['ControlLeft'];
-    const isSprinting = keys.current['ShiftLeft'] && !isCrouching;
-    
-    const MOVE_SPEED = isCrouching ? 3 : (isSprinting ? 8 : 5);
-    const CAMERA_HEIGHT = isCrouching ? 1.0 : 1.45;
+            euler.current.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, euler.current.x));
 
-    // --- Movement Input ---
-    const direction = new THREE.Vector3();
-    const frontVector = new THREE.Vector3(
-      0,
-      0,
-      Number(keys.current[settings.keybinds.backward] || 0) - Number(keys.current[settings.keybinds.forward] || 0)
-    );
-    const sideVector = new THREE.Vector3(
-      Number(keys.current[settings.keybinds.left] || 0) - Number(keys.current[settings.keybinds.right] || 0),
-      0,
-      0
-    );
+            camera.quaternion.setFromEuler(euler.current);
+        };
 
-    direction
-      .subVectors(frontVector, sideVector)
-      .normalize()
-      .multiplyScalar(MOVE_SPEED * delta)
-      .applyEuler(new THREE.Euler(0, euler.current.y, 0)); // Move relative to raw Yaw input
+        const onLockChange = () => {
+            setIsLocked(!!document.pointerLockElement);
+        };
 
-    // --- Apply Gravity ---
-    if (isGrounded.current) {
-        if (keys.current['Space']) {
-            velocity.current.y = JUMP_FORCE;
-            isGrounded.current = false;
+        window.addEventListener('keydown', handleKeyDown);
+        window.addEventListener('keyup', handleKeyUp);
+        document.addEventListener('mousemove', handleMouseMove);
+        document.addEventListener('pointerlockchange', onLockChange);
+
+        return () => {
+            window.removeEventListener('keydown', handleKeyDown);
+            window.removeEventListener('keyup', handleKeyUp);
+            document.removeEventListener('mousemove', handleMouseMove);
+            document.removeEventListener('pointerlockchange', onLockChange);
+        };
+    }, [isLocked, settings, camera, toggleView]);
+
+    useFrame((state, delta) => {
+        if (!player || !room || !isLocked) return;
+
+        // --- Physics Constants ---
+        const GRAVITY = 40;
+        const JUMP_FORCE = 12;
+
+        const isCrouching = keys.current['ControlLeft'];
+        const isSprinting = keys.current['ShiftLeft'] && !isCrouching;
+
+        const MOVE_SPEED = isCrouching ? 3 : (isSprinting ? 8 : 5);
+        const CAMERA_HEIGHT = isCrouching ? 1.0 : 1.45;
+
+        // --- Safety: Cap Delta to prevent huge jumps (e.g. tab switch) ---
+        const safeDelta = Math.min(delta, 0.1);
+
+        // --- Movement Input ---
+        const direction = new THREE.Vector3();
+        const frontVector = new THREE.Vector3(
+            0,
+            0,
+            Number(keys.current[settings.keybinds.backward] || 0) - Number(keys.current[settings.keybinds.forward] || 0)
+        );
+        const sideVector = new THREE.Vector3(
+            Number(keys.current[settings.keybinds.left] || 0) - Number(keys.current[settings.keybinds.right] || 0),
+            0,
+            0
+        );
+
+        direction
+            .subVectors(frontVector, sideVector)
+            .normalize()
+            .multiplyScalar(MOVE_SPEED * safeDelta)
+            .applyEuler(new THREE.Euler(0, euler.current.y, 0)); // Move relative to raw Yaw input
+
+        // --- Apply Gravity ---
+        if (isGrounded.current) {
+            if (keys.current['Space']) {
+                velocity.current.y = JUMP_FORCE;
+                isGrounded.current = false;
+            } else {
+                velocity.current.y = 0;
+            }
         } else {
+            velocity.current.y -= GRAVITY * safeDelta;
+        }
+
+        // --- Collision Detection (AABB) ---
+        const oldPos = new THREE.Vector3(player.x, player.y, player.z);
+        const newPos = oldPos.clone();
+
+        // X Movement
+        newPos.x += direction.x;
+        let hitObsX = getCollidingObstacle(newPos);
+        if (hitObsX) {
+            // Try to step up
+            const height = getObstacleHeightAt(hitObsX, newPos.x, newPos.z);
+            // Reduced tolerance from 1.2 to 0.6 to prevent climbing tall walls
+            if (height !== null && height - oldPos.y <= 0.6 && height >= oldPos.y - 0.5) {
+                newPos.y = height;
+            } else {
+                newPos.x = oldPos.x; // Revert X
+            }
+        }
+
+        // Z Movement
+        newPos.z += direction.z;
+        let hitObsZ = getCollidingObstacle(newPos);
+        if (hitObsZ) {
+            // Try to step up
+            const height = getObstacleHeightAt(hitObsZ, newPos.x, newPos.z);
+            // Reduced tolerance from 1.2 to 0.6
+            if (height !== null && height - oldPos.y <= 0.6 && height >= oldPos.y - 0.5) {
+                newPos.y = height;
+            } else {
+                newPos.z = oldPos.z; // Revert Z
+            }
+        }
+
+        // Y Movement (Gravity/Jump)
+        // Only apply gravity if we didn't just step up onto something
+        // (If we stepped up, we are grounded)
+
+        if (!isGrounded.current) {
+            newPos.y += velocity.current.y * safeDelta;
+        } else {
+            // If we are grounded, we might be walking down a slope.
+            // Apply a small downward force to stick to the ramp
+            newPos.y -= 10 * safeDelta;
+        }
+
+        // Ground Check Logic
+        let onGround = false;
+
+        // 1. Check Floor
+        if (newPos.y <= 0) {
+            newPos.y = 0;
+            onGround = true;
             velocity.current.y = 0;
-        }
-    } else {
-        velocity.current.y -= GRAVITY * delta;
-    }
-
-    // --- Collision Detection (AABB) ---
-    const oldPos = new THREE.Vector3(player.x, player.y, player.z);
-    const newPos = oldPos.clone();
-
-    // --- Unstuck / Anti-Clip ---
-    // If we start the frame inside an obstacle (e.g. spawn glitch), push to top
-    const stuckObs = getCollidingObstacle(oldPos);
-    if (stuckObs) {
-         const obsTop = stuckObs.position[1] + stuckObs.size[1]/2;
-         newPos.y = Math.max(newPos.y, obsTop);
-         velocity.current.y = 0;
-    }
-    
-    // X Movement
-    newPos.x += direction.x;
-    if (checkCollision(newPos)) {
-        newPos.x = oldPos.x; // Revert X if collision
-    }
-    
-    // Z Movement
-    newPos.z += direction.z;
-    if (checkCollision(newPos)) {
-        newPos.z = oldPos.z; // Revert Z if collision
-    }
-
-    // Y Movement (Gravity/Jump)
-    newPos.y += velocity.current.y * delta;
-    
-    // Ground Check Logic
-    let onGround = false;
-
-    // 1. Check Floor
-    if (newPos.y <= 0) {
-        newPos.y = 0;
-        onGround = true;
-        velocity.current.y = 0;
-    } else {
-        // 2. Check Obstacles (Falling / Landing)
-        if (velocity.current.y <= 0) {
-             const hitObs = getCollidingObstacle(newPos);
-             if (hitObs) {
-                 const obsTop = hitObs.position[1] + hitObs.size[1]/2;
-                 if (oldPos.y >= obsTop - 0.1) { // Allow slight tolerance
-                     newPos.y = obsTop;
-                     onGround = true;
-                     velocity.current.y = 0;
-                 } else {
-                     // Hit side/bottom
-                     newPos.y = oldPos.y;
-                     velocity.current.y = 0;
-                 }
-             } else {
-                 // 3. Check if we are standing on something (Probe down)
-                 // This prevents flickering when velocity is 0
-                 const probePos = newPos.clone();
-                 probePos.y -= 0.1; // Look slightly down
-                 const groundObs = getCollidingObstacle(probePos);
-                 if (groundObs) {
-                     const obsTop = groundObs.position[1] + groundObs.size[1]/2;
-                     // If we are just above it
-                     if (Math.abs(newPos.y - obsTop) < 0.2) {
-                         newPos.y = obsTop;
-                         onGround = true;
-                         velocity.current.y = 0;
-                     }
-                 }
-             }
         } else {
-            // Jumping up - check ceiling?
-            if (checkCollision(newPos)) {
-                 newPos.y = oldPos.y;
-                 velocity.current.y = 0;
+            // 2. Check Obstacles (Falling / Landing)
+            // We check if we are inside or just above an obstacle
+            // CRITICAL FIX: Only snap to ground if we are NOT jumping (velocity <= 0)
+            if (velocity.current.y <= 0) {
+                const hitObs = getCollidingObstacle(newPos);
+                if (hitObs) {
+                    const height = getObstacleHeightAt(hitObs, newPos.x, newPos.z);
+                    if (height !== null) {
+                        // If we are close to the top, snap
+                        if (Math.abs(newPos.y - height) < 1.0) { // Tolerance
+                            newPos.y = height;
+                            onGround = true;
+                            velocity.current.y = 0;
+                        }
+                    }
+                } else {
+                    // 3. Probe down for slopes when walking down
+                    const probePos = newPos.clone();
+                    probePos.y -= 0.5; // Look down
+                    const groundObs = getCollidingObstacle(probePos);
+                    if (groundObs) {
+                        const height = getObstacleHeightAt(groundObs, newPos.x, newPos.z);
+                        if (height !== null && Math.abs(newPos.y - height) < 0.6) {
+                            newPos.y = height;
+                            onGround = true;
+                            velocity.current.y = 0;
+                        }
+                    }
+                }
             }
         }
-    }
-    
-    isGrounded.current = onGround;
 
-    // --- Animation State ---
-    let animState: 'IDLE' | 'WALK' | 'RUN' | 'JUMP' | 'CROUCH' | 'CROUCH_WALK' = 'IDLE';
-    
-    if (isGrounded.current) {
-        if (direction.lengthSq() > 0) {
-            animState = isSprinting ? 'RUN' : 'WALK';
-            if (isCrouching) animState = 'CROUCH_WALK';
-        } else {
-            animState = 'IDLE';
-            if (isCrouching) animState = 'CROUCH';
+        isGrounded.current = onGround;
+
+        // Safety Net
+        if (newPos.y < -10) {
+            newPos.set(0, 2, 10);
+            velocity.current.set(0, 0, 0);
         }
-    } else {
-        animState = 'JUMP';
-    }
-    
-    player.animationState = animState;
 
-    // --- Update Player State ---
-    player.x = newPos.x;
-    player.y = newPos.y;
-    player.z = newPos.z;
-    
-    // --- Camera Update ---
-    if (isThirdPerson) {
-        // Third Person Camera (Fortnite Style)
-        // Offset: Right, Up, Back
-        const offset = new THREE.Vector3(1.0, 0.5, 3.5); 
-        offset.applyEuler(new THREE.Euler(0, euler.current.y, 0)); // Rotate offset by Yaw only
-        
-        // Apply Pitch to the camera position relative to the pivot (optional, but standard 3rd person usually orbits)
-        // Actually, for a shooter, we usually want the camera to rotate around the player's head/pivot.
-        // Let's calculate position based on rotation.
-        
-        const pivot = new THREE.Vector3(player.x, player.y + CAMERA_HEIGHT, player.z);
-        const relativePos = new THREE.Vector3(1.0, 0, 3.5); // Right, Back (local space)
-        
-        // Apply full rotation (Yaw + Pitch) to the relative vector? 
-        // No, usually we just rotate around Y for the body, but camera pitch rotates around the pivot.
-        
-        // Let's stick to a simpler orbit:
-        // 1. Start at pivot
-        // 2. Rotate vector (0, 0, dist) by Euler (Yaw + Pitch)
-        // 3. Add 'Right' offset in camera space
-        
-        const cameraRotation = new THREE.Euler(euler.current.x, euler.current.y, 0, 'YXZ');
-        camera.quaternion.setFromEuler(cameraRotation);
-        
-        const dist = 2.5; // Closer to character
-        const rightOffset = 0.7; // Slightly tighter to the shoulder
-        
-        // Calculate Target Position: Pivot + Back(rotated) + Right(rotated)
-        const back = new THREE.Vector3(0, 0, dist).applyEuler(cameraRotation);
-        const right = new THREE.Vector3(rightOffset, 0, 0).applyEuler(cameraRotation);
-        
-        const targetPos = pivot.clone().add(back).add(right);
-        
-        // Camera Collision Check (Raycast from Pivot to Target)
-        const dir = new THREE.Vector3().subVectors(targetPos, pivot);
-        const totalDist = dir.length();
-        dir.normalize();
-        
-        let collisionDist = totalDist;
-        
-        // Simple Raycast against obstacles
-        // We check points along the line from pivot to target
-        const steps = 10;
-        for (let i = 1; i <= steps; i++) {
-            const d = (totalDist / steps) * i;
-            const checkPos = pivot.clone().add(dir.clone().multiplyScalar(d));
-            
-            if (checkCollision(checkPos)) {
-                collisionDist = d - 0.2; // Stop slightly before wall
-                if (collisionDist < 0.5) collisionDist = 0.5; // Min distance
-                break;
+        // --- Enforce Map Boundaries (Client Side) - FINAL CHECK ---
+        // Moved to end to ensure no movement pushes us out
+        newPos.x = Math.max(-29, Math.min(29, newPos.x));
+        newPos.z = Math.max(-29, Math.min(29, newPos.z));
+
+        // DEBUG: Check for large jumps
+        if (Math.abs(newPos.z - 48) < 1.0) {
+            console.warn("[CLIENT PHYSICS] Player is at Z=48!", newPos);
+        }
+
+        // --- Animation State ---
+        let animState: 'IDLE' | 'WALK' | 'RUN' | 'JUMP' | 'CROUCH' | 'CROUCH_WALK' = 'IDLE';
+
+        if (isGrounded.current) {
+            if (direction.lengthSq() > 0) {
+                animState = isSprinting ? 'RUN' : 'WALK';
+                if (isCrouching) animState = 'CROUCH_WALK';
+            } else {
+                animState = 'IDLE';
+                if (isCrouching) animState = 'CROUCH';
+            }
+        } else {
+            animState = 'JUMP';
+        }
+
+        player.animationState = animState;
+
+        // --- Update Player State ---
+        player.x = newPos.x;
+        player.y = newPos.y;
+        player.z = newPos.z;
+
+        // --- Camera Update ---
+        if (isThirdPerson) {
+            // Third Person Camera (Fortnite Style)
+            // Offset: Right, Up, Back
+            const offset = new THREE.Vector3(1.0, 0.5, 3.5);
+            offset.applyEuler(new THREE.Euler(0, euler.current.y, 0)); // Rotate offset by Yaw only
+
+            // Apply Pitch to the camera position relative to the pivot (optional, but standard 3rd person usually orbits)
+            // Actually, for a shooter, we usually want the camera to rotate around the player's head/pivot.
+            // Let's calculate position based on rotation.
+
+            const pivot = new THREE.Vector3(player.x, player.y + CAMERA_HEIGHT, player.z);
+            const relativePos = new THREE.Vector3(1.0, 0, 3.5); // Right, Back (local space)
+
+            // Apply full rotation (Yaw + Pitch) to the relative vector? 
+            // No, usually we just rotate around Y for the body, but camera pitch rotates around the pivot.
+
+            // Let's stick to a simpler orbit:
+            // 1. Start at pivot
+            // 2. Rotate vector (0, 0, dist) by Euler (Yaw + Pitch)
+            // 3. Add 'Right' offset in camera space
+
+            const cameraRotation = new THREE.Euler(euler.current.x, euler.current.y, 0, 'YXZ');
+            camera.quaternion.setFromEuler(cameraRotation);
+
+            const dist = 2.5; // Closer to character
+            const rightOffset = 0.7; // Slightly tighter to the shoulder
+
+            // Calculate Target Position: Pivot + Back(rotated) + Right(rotated)
+            const back = new THREE.Vector3(0, 0, dist).applyEuler(cameraRotation);
+            const right = new THREE.Vector3(rightOffset, 0, 0).applyEuler(cameraRotation);
+
+            const targetPos = pivot.clone().add(back).add(right);
+
+            // Camera Collision Check (Raycast from Pivot to Target)
+            const dir = new THREE.Vector3().subVectors(targetPos, pivot);
+            const totalDist = dir.length();
+            dir.normalize();
+
+            let collisionDist = totalDist;
+
+            // Simple Raycast against obstacles
+            // We check points along the line from pivot to target
+            const steps = 10;
+            for (let i = 1; i <= steps; i++) {
+                const d = (totalDist / steps) * i;
+                const checkPos = pivot.clone().add(dir.clone().multiplyScalar(d));
+
+                if (checkCollision(checkPos)) {
+                    collisionDist = d - 0.2; // Stop slightly before wall
+                    if (collisionDist < 0.5) collisionDist = 0.5; // Min distance
+                    break;
+                }
+            }
+
+            // Set final position based on collision
+            camera.position.copy(pivot).add(dir.multiplyScalar(collisionDist));
+
+        } else {
+            // First Person Camera
+            camera.quaternion.setFromEuler(euler.current);
+            camera.position.x = player.x;
+            camera.position.z = player.z;
+            camera.position.y = THREE.MathUtils.lerp(camera.position.y, player.y + CAMERA_HEIGHT, 0.2);
+        }
+
+        // --- Game Logic (CTF & Sync) ---
+        if (room.gameMode === 'CTF') {
+            // Pickup Flag (Center)
+            if (!room.flagCarrierId && player.x > -1 && player.x < 1 && player.z > -1 && player.z < 1) {
+                stompClient.publish({
+                    destination: `/app/flag/${room.code}`,
+                    body: JSON.stringify({ action: 'PICKUP', playerId: player.id }),
+                    headers: { 'content-type': 'application/json' }
+                });
+            }
+
+            // Capture Flag (Base)
+            if (player.hasFlag) {
+                // Red Base (10, 10)
+                if (player.team === 'RED' && player.x > 8 && player.x < 12 && player.z > 8 && player.z < 12) {
+                    stompClient.publish({
+                        destination: `/app/flag/${room.code}`,
+                        body: JSON.stringify({ action: 'CAPTURE', playerId: player.id }),
+                        headers: { 'content-type': 'application/json' }
+                    });
+                }
+                // Blue Base (-10, -10)
+                if (player.team === 'BLUE' && player.x > -12 && player.x < -8 && player.z > -12 && player.z < -8) {
+                    stompClient.publish({
+                        destination: `/app/flag/${room.code}`,
+                        body: JSON.stringify({ action: 'CAPTURE', playerId: player.id }),
+                        headers: { 'content-type': 'application/json' }
+                    });
+                }
             }
         }
-        
-        // Set final position based on collision
-        camera.position.copy(pivot).add(dir.multiplyScalar(collisionDist));
-        
-    } else {
-        // First Person Camera
-        camera.quaternion.setFromEuler(euler.current);
-        camera.position.x = player.x;
-        camera.position.z = player.z;
-        camera.position.y = THREE.MathUtils.lerp(camera.position.y, player.y + CAMERA_HEIGHT, 0.2);
-    }
 
-    // --- Game Logic (CTF & Sync) ---
-    if (room.gameMode === 'CTF') {
-        // Pickup Flag (Center)
-        if (!room.flagCarrierId && player.x > -1 && player.x < 1 && player.z > -1 && player.z < 1) {
-            stompClient.publish({ 
-                destination: `/app/flag/${room.code}`, 
-                body: JSON.stringify({ action: 'PICKUP', playerId: player.id }),
+        // Send update to server (throttled)
+        const now = Date.now();
+        if (now - lastUpdate.current > 50) { // 20 updates per second
+            player.rotationY = euler.current.y; // Sync rotation
+            console.log("SENDING MOVE:", player.x, player.y, player.z);
+            stompClient.publish({
+                destination: `/app/move/${room.code}`,
+                body: JSON.stringify(player),
                 headers: { 'content-type': 'application/json' }
             });
+            lastUpdate.current = now;
         }
-        
-        // Capture Flag (Base)
-        if (player.hasFlag) {
-            // Red Base (10, 10)
-            if (player.team === 'RED' && player.x > 8 && player.x < 12 && player.z > 8 && player.z < 12) {
-                 stompClient.publish({ 
-                     destination: `/app/flag/${room.code}`, 
-                     body: JSON.stringify({ action: 'CAPTURE', playerId: player.id }),
-                     headers: { 'content-type': 'application/json' }
-                 });
+    });
+
+    function checkCollision(pos: THREE.Vector3) {
+        return getCollidingObstacle(pos) !== null;
+    }
+
+    function getCollidingObstacle(pos: THREE.Vector3): Obstacle | null {
+        const PLAYER_HEIGHT = 2.0;
+
+        for (const obs of OBSTACLES) {
+            // Transform Player Position to Local Space of the Obstacle
+            let localPos = pos.clone().sub(new THREE.Vector3(obs.position[0], obs.position[1], obs.position[2]));
+
+            let inverseRotation = new THREE.Euler(0, 0, 0);
+            if (obs.rotation) {
+                inverseRotation = new THREE.Euler(-obs.rotation[0], -obs.rotation[1], -obs.rotation[2]);
+                localPos.applyEuler(inverseRotation);
             }
-            // Blue Base (-10, -10)
-            if (player.team === 'BLUE' && player.x > -12 && player.x < -8 && player.z > -12 && player.z < -8) {
-                 stompClient.publish({ 
-                     destination: `/app/flag/${room.code}`, 
-                     body: JSON.stringify({ action: 'CAPTURE', playerId: player.id }),
-                     headers: { 'content-type': 'application/json' }
-                 });
+
+            const halfSize = [obs.size[0] / 2, obs.size[1] / 2, obs.size[2] / 2];
+
+            // 1. Check if we are "On Top" (Feet above top surface)
+            // If so, we ignore collision to allow walking on it.
+            // We use a small margin (0.05) to keep the player "grounded" just below the surface in physics terms.
+            if (localPos.y >= halfSize[1] - 0.05) continue;
+
+            // 2. Calculate Player Body AABB in Local Space
+            // We approximate the player as a line segment from Feet to Head.
+            // We need to transform the "Up" vector (0,1,0) to local space to know where the head is.
+            const localUp = new THREE.Vector3(0, 1, 0);
+            if (obs.rotation) {
+                localUp.applyEuler(inverseRotation);
+            }
+            localUp.multiplyScalar(PLAYER_HEIGHT);
+
+            const localHead = localPos.clone().add(localUp);
+
+            // Build Player AABB (Min/Max)
+            const min = new THREE.Vector3(
+                Math.min(localPos.x, localHead.x) - PLAYER_RADIUS,
+                Math.min(localPos.y, localHead.y),
+                Math.min(localPos.z, localHead.z) - PLAYER_RADIUS
+            );
+            const max = new THREE.Vector3(
+                Math.max(localPos.x, localHead.x) + PLAYER_RADIUS,
+                Math.max(localPos.y, localHead.y),
+                Math.max(localPos.z, localHead.z) + PLAYER_RADIUS
+            );
+
+            // 3. Check AABB Overlap
+            // Obstacle AABB is [-halfSize, +halfSize]
+            if (max.x > -halfSize[0] && min.x < halfSize[0] &&
+                max.y > -halfSize[1] && min.y < halfSize[1] &&
+                max.z > -halfSize[2] && min.z < halfSize[2]) {
+                return obs;
             }
         }
+        return null;
     }
-    
-    // Send update to server (throttled)
-    const now = Date.now();
-    if (now - lastUpdate.current > 50) { // 20 updates per second
-        player.rotationY = euler.current.y; // Sync rotation
-        stompClient.publish({ 
-            destination: `/app/move/${room.code}`, 
-            body: JSON.stringify(player),
-            headers: { 'content-type': 'application/json' }
-        });
-        lastUpdate.current = now;
+
+    function getObstacleHeightAt(obs: any, x: number, z: number) {
+        const obsPos = new THREE.Vector3(obs.position[0], obs.position[1], obs.position[2]);
+        const obsRot = new THREE.Euler(obs.rotation?.[0] || 0, obs.rotation?.[1] || 0, obs.rotation?.[2] || 0);
+
+        const rayOrigin = new THREE.Vector3(x, 1000, z);
+        const rayDir = new THREE.Vector3(0, -1, 0);
+
+        const invRot = new THREE.Euler(-obsRot.x, -obsRot.y, -obsRot.z, 'ZYX');
+
+        const localOrigin = rayOrigin.clone().sub(obsPos).applyEuler(invRot);
+        const localDir = rayDir.clone().applyEuler(invRot).normalize();
+
+        const halfHeight = obs.size[1] / 2;
+
+        if (Math.abs(localDir.y) < 0.001) return null;
+
+        const t = (halfHeight - localOrigin.y) / localDir.y;
+
+        if (t < 0) return null;
+
+        const localIntersect = localOrigin.clone().add(localDir.multiplyScalar(t));
+
+        const halfSize = [obs.size[0] / 2, obs.size[1] / 2, obs.size[2] / 2];
+        if (Math.abs(localIntersect.x) <= halfSize[0] + 0.4 &&
+            Math.abs(localIntersect.z) <= halfSize[2] + 0.4) {
+
+            const worldIntersect = localIntersect.applyEuler(obsRot).add(obsPos);
+            return worldIntersect.y;
+        }
+
+        return null;
     }
-  });
 
-  function checkCollision(pos: THREE.Vector3) {
-      return getCollidingObstacle(pos) !== null;
-  }
+    useEffect(() => {
+        const handleMouseDown = (e: MouseEvent) => {
+            if (!isLocked || !player || !room) return;
+            if (e.button === 0) { // Left Click
+                // Raycast
+                const raycaster = new THREE.Raycaster();
+                // In Third Person, we still want to shoot from center of screen (camera)
+                raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
 
-  function getCollidingObstacle(pos: THREE.Vector3) {
-      const PLAYER_RADIUS = 0.3; // Approximate radius
-      for (const obs of OBSTACLES) {
-          const halfSize = [obs.size[0]/2, obs.size[1]/2, obs.size[2]/2];
-          const min = [obs.position[0] - halfSize[0], obs.position[1] - halfSize[1], obs.position[2] - halfSize[2]];
-          const max = [obs.position[0] + halfSize[0], obs.position[1] + halfSize[1], obs.position[2] + halfSize[2]];
+                const intersects = raycaster.intersectObjects(camera.parent?.parent?.children || [], true);
 
-          // Simple AABB vs Point (with radius padding)
-          if (pos.x + PLAYER_RADIUS > min[0] && pos.x - PLAYER_RADIUS < max[0] &&
-              pos.y >= min[1] && pos.y < max[1] && // Removed +0.1 to allow walking on top
-              pos.z + PLAYER_RADIUS > min[2] && pos.z - PLAYER_RADIUS < max[2]) {
-              return obs;
-          }
-      }
-      return null;
-  }
-  
-  // Shooting Logic
-  useEffect(() => {
-      const handleMouseDown = (e: MouseEvent) => {
-          if (!isLocked || !player || !room) return;
-          if (e.button === 0) { // Left Click
-              // Raycast
-              const raycaster = new THREE.Raycaster();
-              // In Third Person, we still want to shoot from center of screen (camera)
-              raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
-              
-              const intersects = raycaster.intersectObjects(camera.parent?.parent?.children || [], true);
-              
-              let hitPoint = raycaster.ray.origin.clone().add(raycaster.ray.direction.clone().multiplyScalar(100)); // Default far point
-              let hitPlayerId = null;
+                let hitPoint = raycaster.ray.origin.clone().add(raycaster.ray.direction.clone().multiplyScalar(100)); // Default far point
+                let hitPlayerId = null;
 
-              for (const intersect of intersects) {
-                  if (intersect.object.userData.playerId && intersect.object.userData.playerId !== player.id) {
-                      hitPoint = intersect.point;
-                      hitPlayerId = intersect.object.userData.playerId;
-                      break; // Hit first player
-                  }
-              }
+                for (const intersect of intersects) {
+                    if (intersect.object.userData.playerId && intersect.object.userData.playerId !== player.id) {
+                        hitPoint = intersect.point;
+                        hitPlayerId = intersect.object.userData.playerId;
+                        break; // Hit first player
+                    }
+                }
 
-              // Send Shoot Event (Visuals)
-              stompClient.publish({
-                  destination: `/app/shoot/${room.code}`,
-                  body: JSON.stringify({
-                      shooterId: player.id,
-                      origin: { x: player.x, y: player.y + 1.3, z: player.z }, // Gun pos
-                      target: { x: hitPoint.x, y: hitPoint.y, z: hitPoint.z }
-                  }),
-                  headers: { 'content-type': 'application/json' }
-              });
+                // Send Shoot Event (Visuals)
+                stompClient.publish({
+                    destination: `/app/shoot/${room.code}`,
+                    body: JSON.stringify({
+                        shooterId: player.id,
+                        origin: { x: player.x, y: player.y + 1.3, z: player.z }, // Gun pos
+                        target: { x: hitPoint.x, y: hitPoint.y, z: hitPoint.z }
+                    }),
+                    headers: { 'content-type': 'application/json' }
+                });
 
-              // Send Hit Event (Damage)
-              if (hitPlayerId) {
-                  stompClient.publish({
-                      destination: `/app/hit/${room.code}`,
-                      body: JSON.stringify({
-                          shooterId: player.id,
-                          targetId: hitPlayerId,
-                          damage: 25 // Fixed damage for now
-                      }),
-                      headers: { 'content-type': 'application/json' }
-                  });
-              }
-          }
-      };
-      
-      window.addEventListener('mousedown', handleMouseDown);
-      return () => window.removeEventListener('mousedown', handleMouseDown);
-  }, [isLocked, player, room, stompClient, camera]);
+                // Send Hit Event (Damage)
+                if (hitPlayerId) {
+                    stompClient.publish({
+                        destination: `/app/hit/${room.code}`,
+                        body: JSON.stringify({
+                            shooterId: player.id,
+                            targetId: hitPlayerId,
+                            damage: 25 // Fixed damage for now
+                        }),
+                        headers: { 'content-type': 'application/json' }
+                    });
+                }
+            }
+        };
 
-  return null; // No visual component
+        window.addEventListener('mousedown', handleMouseDown);
+        return () => window.removeEventListener('mousedown', handleMouseDown);
+    }, [isLocked, player, room, stompClient, camera]);
+
+    return null; // No visual component
 }
 
 function Flag() {
@@ -797,162 +966,185 @@ function Base({ team, position }: { team: string, position: [number, number, num
                 <meshStandardMaterial color={team === 'RED' ? '#ef4444' : '#3b82f6'} opacity={0.3} transparent />
             </mesh>
             <pointLight color={team === 'RED' ? 'red' : 'blue'} distance={5} intensity={2} position={[0, 1, 0]} />
-            <mesh position={[0, 0.1, 0]} rotation={[-Math.PI/2, 0, 0]}>
-                 <ringGeometry args={[1.8, 2, 32]} />
-                 <meshBasicMaterial color={team === 'RED' ? 'red' : 'blue'} />
+            <mesh position={[0, 0.1, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                <ringGeometry args={[1.8, 2, 32]} />
+                <meshBasicMaterial color={team === 'RED' ? 'red' : 'blue'} />
             </mesh>
         </group>
     );
 }
-
 export default function GameCanvas() {
-  const { room, player } = useGameStore();
-  const [paused, setPaused] = useState(false);
-  const [isThirdPerson, setIsThirdPerson] = useState(false);
+    const { room, player } = useGameStore();
+    const [paused, setPaused] = useState(false);
+    const [isThirdPerson, setIsThirdPerson] = useState(false);
+    const [expandedMinimap, setExpandedMinimap] = useState(false);
+    const [showDebug, setShowDebug] = useState(false);
 
-  const handleResume = () => {
-      setPaused(false);
-      // Re-lock pointer and enter full screen
-      const canvas = document.querySelector('canvas');
-      canvas?.requestPointerLock();
-      document.documentElement.requestFullscreen().catch((err) => {
-          console.log("Full screen denied:", err);
-      });
-  };
+    const handleResume = () => {
+        setPaused(false);
+        const canvas = document.querySelector('canvas');
+        canvas?.requestPointerLock();
+        document.documentElement.requestFullscreen().catch((err) => {
+            console.log("Full screen denied:", err);
+        });
+    };
 
-  useEffect(() => {
-      const handleKeyDown = (e: KeyboardEvent) => {
-          if (e.code === 'Escape') {
-              e.preventDefault();
-              setPaused(prev => {
-                  const newPaused = !prev;
-                  if (newPaused) {
-                      document.exitPointerLock();
-                      // document.exitFullscreen().catch(() => {}); // User requested to NOT force exit full screen
-                  } else {
-                      // Resuming via Esc is tricky because we need user interaction for full screen
-                      // But since we are in a keydown event, it might work
-                      document.documentElement.requestFullscreen().catch(() => {});
-                  }
-                  return newPaused;
-              });
-          }
-          // Try to prevent Ctrl+W, Ctrl+A, Ctrl+S, Ctrl+D (Crouch + Move)
-          // We use e.code for physical keys and e.key for characters
-          if (e.ctrlKey && (
-              ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code) || 
-              ['w', 'a', 's', 'd', 'W', 'A', 'S', 'D'].includes(e.key)
-          )) {
-              e.preventDefault();
-              // e.stopPropagation(); // Removed to allow PlayerControls to receive the event
-          }
-      };
-      // Use capture phase to intercept before bubbling
-      window.addEventListener('keydown', handleKeyDown, { capture: true });
-      return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
-  }, []);
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.code === 'Escape') {
+                e.preventDefault();
+                setPaused(prev => {
+                    const newPaused = !prev;
+                    if (newPaused) {
+                        document.exitPointerLock();
+                    } else {
+                        document.documentElement.requestFullscreen().catch(() => { });
+                    }
+                    return newPaused;
+                });
+            }
+            if (e.ctrlKey && (
+                ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code) ||
+                ['w', 'a', 's', 'd', 'W', 'A', 'S', 'D'].includes(e.key)
+            )) {
+                e.preventDefault();
+            }
+            if (e.code === 'KeyM') {
+                setExpandedMinimap(true);
+            }
+            if (e.code === 'F3') {
+                e.preventDefault();
+                setShowDebug(prev => !prev);
+            }
+        };
+        const handleKeyUp = (e: KeyboardEvent) => {
+            if (e.code === 'KeyM') {
+                setExpandedMinimap(false);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown, { capture: true });
+        window.addEventListener('keyup', handleKeyUp, { capture: true });
+        return () => {
+            window.removeEventListener('keydown', handleKeyDown, { capture: true });
+            window.removeEventListener('keyup', handleKeyUp, { capture: true });
+        };
+    }, []);
 
-  return (
-    <div id="game-canvas" className="w-full h-full">
-        {paused && <PauseMenu onResume={handleResume} />}
-        
-        <div className="absolute top-0 left-0 w-full p-4 z-10 select-none pointer-events-none flex justify-between items-start">
-            <div className="bg-black/50 backdrop-blur-md p-4 rounded-xl border border-white/10">
-                <h1 className="text-2xl font-bold text-white mb-2">Mode: <span className="text-yellow-400">{room?.gameMode}</span></h1>
-                {room?.gameMode !== 'FFA' && (
-                    <div className="flex gap-6 text-xl font-mono">
-                        <div className="text-red-500 font-bold drop-shadow-md">RED: {room?.teamScores['RED']}</div>
-                        <div className="text-blue-500 font-bold drop-shadow-md">BLUE: {room?.teamScores['BLUE']}</div>
+    return (
+        <div id="game-canvas" className="w-full h-full">
+            {paused && <PauseMenu onResume={handleResume} />}
+
+            <div className="absolute top-0 left-0 w-full p-4 z-10 select-none pointer-events-none flex justify-between items-start">
+                <div className="bg-black/50 backdrop-blur-md p-4 rounded-xl border border-white/10">
+                    <h1 className="text-2xl font-bold text-white mb-2">Mode: <span className="text-yellow-400">{room?.gameMode}</span></h1>
+                    {room?.gameMode !== 'FFA' && (
+                        <div className="flex gap-6 text-xl font-mono">
+                            <div className="text-red-500 font-bold drop-shadow-md">RED: {room?.teamScores['RED']}</div>
+                            <div className="text-blue-500 font-bold drop-shadow-md">BLUE: {room?.teamScores['BLUE']}</div>
+                        </div>
+                    )}
+                </div>
+
+                <div className="bg-black/50 backdrop-blur-md p-4 rounded-xl border border-white/10 text-right">
+                    <div className="text-white text-lg">Health</div>
+                    <div className="w-48 h-4 bg-gray-700 rounded-full overflow-hidden">
+                        <div
+                            className="h-full bg-green-500 transition-all duration-300"
+                            style={{ width: `${player?.health}%` }}
+                        />
                     </div>
-                )}
-            </div>
-            
-            <div className="bg-black/50 backdrop-blur-md p-4 rounded-xl border border-white/10 text-right">
-                <div className="text-white text-lg">Health</div>
-                <div className="w-48 h-4 bg-gray-700 rounded-full overflow-hidden">
-                    <div 
-                        className="h-full bg-green-500 transition-all duration-300" 
-                        style={{ width: `${player?.health}%` }}
-                    />
                 </div>
             </div>
-        </div>
-        
-        {player?.hasFlag && (
-            <div className="absolute top-20 left-1/2 transform -translate-x-1/2 bg-yellow-500/80 text-black px-6 py-2 rounded-full font-bold animate-pulse z-20 shadow-lg border-2 border-yellow-300">
-                🚩 YOU HAVE THE FLAG! RETURN TO BASE!
+
+            {player?.hasFlag && (
+                <div className="absolute top-20 left-1/2 transform -translate-x-1/2 bg-yellow-500/80 text-black px-6 py-2 rounded-full font-bold animate-pulse z-20 shadow-lg border-2 border-yellow-300">
+                    🚩 YOU HAVE THE FLAG! RETURN TO BASE!
+                </div>
+            )}
+
+            {showDebug && player && (
+                <div className="absolute top-20 left-4 bg-black/70 text-green-400 font-mono p-2 rounded border border-green-500/30 z-50 text-sm pointer-events-none">
+                    <div>X: {player.x.toFixed(2)}</div>
+                    <div>Y: {player.y.toFixed(2)}</div>
+                    <div>Z: {player.z.toFixed(2)}</div>
+                    <div>RotY: {player.rotationY?.toFixed(2)}</div>
+                </div>
+            )}
+
+            <div className="absolute bottom-4 left-4 text-white/50 text-sm z-10">
+                WASD to Move • Mouse to Look • F5 View • ESC to Pause • F3 Debug
             </div>
-        )}
-        
-        <div className="absolute bottom-4 left-4 text-white/50 text-sm z-10">
-            WASD to Move • Mouse to Look • F5 View • ESC to Pause
+
+            <Canvas shadows camera={{ position: [0, 2, 5], fov: 50 }} onPointerDown={(e) => {
+                if (!paused) {
+                    (e.target as HTMLElement).requestPointerLock();
+                    document.documentElement.requestFullscreen().catch((err) => console.log(err));
+                }
+            }}>
+                <Sky sunPosition={[100, 20, 100]} />
+                <ambientLight intensity={0.8} />
+                <hemisphereLight args={["#ffffff", "#444444", 0.6]} />
+                <pointLight position={[10, 10, 10]} castShadow intensity={1.5} shadow-mapSize={[2048, 2048]} />
+                <Stars radius={100} depth={50} count={5000} factor={4} saturation={0} fade speed={1} />
+                <Suspense fallback={null}>
+                    <Map />
+                </Suspense>
+
+                {
+                    room?.gameMode === 'CTF' && (
+                        <>
+                            {!room.flagCarrierId && <Flag />}
+                            <Base team="RED" position={[10, 0.1, 10]} />
+                            <Base team="BLUE" position={[-10, 0.1, -10]} />
+                        </>
+                    )
+                }
+
+                {
+                    room && Object.values(room.players).map((p: any) => (
+                        (p.id !== player?.id || isThirdPerson) && <PlayerModel key={p.id} player={p.id === player?.id ? player : p} isLocal={p.id === player?.id} />
+                    ))
+                }
+
+                {!paused && <PlayerControls isThirdPerson={isThirdPerson} toggleView={() => setIsThirdPerson(prev => !prev)} />}
+                <SoftShadows />
+                <Tracers />
+            </Canvas>
+
+            {/* Crosshair */}
+            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-20">
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect x="9" y="0" width="2" height="20" fill="white" fillOpacity="0.8" style={{ filter: 'drop-shadow(0 1px 2px rgb(0 0 0 / 0.3))' }} />
+                    <rect x="0" y="9" width="20" height="2" fill="white" fillOpacity="0.8" style={{ filter: 'drop-shadow(0 1px 2px rgb(0 0 0 / 0.3))' }} />
+                </svg>
+            </div>
+
+            <Scoreboard />
+            <Minimap expanded={expandedMinimap} />
         </div>
-        
-        <Canvas shadows camera={{ position: [0, 2, 5], fov: 50 }} onPointerDown={(e) => {
-            if (!paused) {
-                (e.target as HTMLElement).requestPointerLock();
-                document.documentElement.requestFullscreen().catch((err) => console.log(err));
-            }
-        }}>
-          <Sky sunPosition={[100, 20, 100]} />
-          <ambientLight intensity={0.8} />
-          <hemisphereLight args={["#ffffff", "#444444", 0.6]} />
-          <pointLight position={[10, 10, 10]} castShadow intensity={1.5} shadow-mapSize={[2048, 2048]} />
-          <Stars radius={100} depth={50} count={5000} factor={4} saturation={0} fade speed={1} />
-          <Map />
-          
-          {room?.gameMode === 'CTF' && (
-              <>
-                  {!room.flagCarrierId && <Flag />}
-                  <Base team="RED" position={[10, 0.1, 10]} />
-                  <Base team="BLUE" position={[-10, 0.1, -10]} />
-              </>
-          )}
-          
-          {room && Object.values(room.players).map((p: any) => (
-            (p.id !== player?.id || isThirdPerson) && <PlayerModel key={p.id} player={p.id === player?.id ? player : p} isLocal={p.id === player?.id} />
-          ))}
-          
-          {!paused && <PlayerControls isThirdPerson={isThirdPerson} toggleView={() => setIsThirdPerson(prev => !prev)} />}
-          <SoftShadows />
-          <Tracers />
-        </Canvas>
-        
-        {/* Crosshair */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-20">
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <rect x="9" y="0" width="2" height="20" fill="white" fillOpacity="0.8" style={{filter: 'drop-shadow(0 1px 2px rgb(0 0 0 / 0.3))'}}/>
-                <rect x="0" y="9" width="20" height="2" fill="white" fillOpacity="0.8" style={{filter: 'drop-shadow(0 1px 2px rgb(0 0 0 / 0.3))'}}/>
-            </svg>
-        </div>
-        
-        <Scoreboard />
-    </div>
-  );
+    );
 }
 
 function Tracers() {
     const { stompClient, room } = useGameStore();
-    const [tracers, setTracers] = useState<{id: string, start: THREE.Vector3, end: THREE.Vector3, timestamp: number}[]>([]);
+    const [tracers, setTracers] = useState<{ id: string, start: THREE.Vector3, end: THREE.Vector3, timestamp: number }[]>([]);
 
     useEffect(() => {
         if (!stompClient || !room) return;
-        
+
         const sub = stompClient.subscribe(`/topic/shoot/${room.code}`, (msg: any) => {
             const data = JSON.parse(msg.body);
-            // Don't render own tracers here if we want instant feedback, but for simplicity render all
             const start = new THREE.Vector3(data.origin.x, data.origin.y, data.origin.z);
             const end = new THREE.Vector3(data.target.x, data.target.y, data.target.z);
-            
             setTracers(prev => [...prev, { id: Math.random().toString(), start, end, timestamp: Date.now() }]);
         });
-        
+
         return () => sub.unsubscribe();
     }, [stompClient, room]);
 
     useFrame(() => {
         const now = Date.now();
-        setTracers(prev => prev.filter(t => now - t.timestamp < 100)); // Remove after 100ms
+        setTracers(prev => prev.filter(t => now - t.timestamp < 100));
     });
 
     return (
@@ -960,14 +1152,102 @@ function Tracers() {
             {tracers.map(t => (
                 <mesh key={t.id}>
                     <bufferGeometry>
-                        <bufferAttribute 
-                            attach="attributes-position" 
-                            args={[new Float32Array([t.start.x, t.start.y, t.start.z, t.end.x, t.end.y, t.end.z]), 3]} 
+                        <bufferAttribute
+                            attach="attributes-position"
+                            args={[new Float32Array([t.start.x, t.start.y, t.start.z, t.end.x, t.end.y, t.end.z]), 3]}
                         />
                     </bufferGeometry>
                     <lineBasicMaterial color="yellow" linewidth={2} opacity={0.8} transparent />
                 </mesh>
             ))}
         </group>
+    );
+}
+
+function Minimap({ expanded }: { expanded: boolean }) {
+    const { room, player } = useGameStore();
+    if (!room || !player) return null;
+
+    // Map Settings
+    const MAP_SIZE = 60; // World Units
+    const UI_SIZE = expanded ? 600 : 200; // Pixels
+    const SCALE = UI_SIZE / MAP_SIZE;
+
+    // Transform World (X, Z) to UI (Left, Top)
+    const worldToMinimap = (x: number, z: number) => {
+        const uiX = (x + MAP_SIZE / 2) * SCALE;
+        const uiY = (z + MAP_SIZE / 2) * SCALE;
+        return { left: uiX, top: uiY };
+    };
+
+    const containerClass = expanded
+        ? "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-black/90 border-4 border-white/30 rounded-xl z-50 shadow-2xl backdrop-blur-md"
+        : "absolute bottom-4 right-4 w-[200px] h-[200px] bg-black/80 border-2 border-white/20 rounded-lg z-40 shadow-xl backdrop-blur-sm opacity-90";
+
+    return (
+        <div className={`${containerClass} overflow-hidden transition-all duration-200 ease-in-out`}>
+            {/* Grid / Background */}
+            <div className="absolute inset-0 opacity-20"
+                style={{
+                    backgroundImage: 'linear-gradient(#444 1px, transparent 1px), linear-gradient(90deg, #444 1px, transparent 1px)',
+                    backgroundSize: expanded ? '60px 60px' : '20px 20px'
+                }}
+            />
+
+            {/* Obstacles */}
+            {OBSTACLES.map((obs, i) => {
+                const w = obs.size[0] * SCALE;
+                const h = obs.size[2] * SCALE;
+                const pos = worldToMinimap(obs.position[0], obs.position[2]);
+
+                return (
+                    <div
+                        key={i}
+                        className="absolute bg-gray-500/50"
+                        style={{
+                            left: pos.left - w / 2,
+                            top: pos.top - h / 2,
+                            width: w,
+                            height: h,
+                            transform: obs.rotation ? `rotate(${-obs.rotation[1]}rad)` : 'none'
+                        }}
+                    />
+                );
+            })}
+
+            {/* Players */}
+            {Object.values(room.players).map((p: any) => {
+                const isMe = p.id === player.id;
+                const isTeammate = p.team === player.team;
+                const color = isMe ? 'bg-green-500' : (isTeammate ? 'bg-blue-500' : 'bg-red-500');
+                const pos = worldToMinimap(p.x, p.z);
+                const size = expanded ? 'w-5 h-5' : 'w-3 h-3';
+
+                return (
+                    <div
+                        key={p.id}
+                        className={`absolute ${size} rounded-full border border-white shadow-sm transform -translate-x-1/2 -translate-y-1/2 ${color} z-10`}
+                        style={{
+                            left: pos.left,
+                            top: pos.top,
+                        }}
+                    >
+                        {/* Direction Arrow */}
+                        <div
+                            className="absolute top-0 left-1/2 w-0 h-0 border-l-[3px] border-r-[3px] border-b-[6px] border-l-transparent border-r-transparent border-b-white transform -translate-x-1/2 -translate-y-full origin-bottom"
+                            style={{
+                                transform: `translateX(-50%) translateY(-50%) rotate(${-p.rotationY + Math.PI}rad) scale(${expanded ? 1.5 : 1})`
+                            }}
+                        />
+                    </div>
+                );
+            })}
+
+            {/* Labels */}
+            <div className="absolute top-1 left-1/2 -translate-x-1/2 text-[10px] text-white/50 font-mono">NORTH</div>
+            <div className="absolute bottom-1 left-1/2 -translate-x-1/2 text-[10px] text-white/50 font-mono">SOUTH</div>
+            <div className="absolute left-1 top-1/2 -translate-y-1/2 text-[10px] text-white/50 font-mono -rotate-90">WEST</div>
+            <div className="absolute right-1 top-1/2 -translate-y-1/2 text-[10px] text-white/50 font-mono rotate-90">EAST</div>
+        </div>
     );
 }
