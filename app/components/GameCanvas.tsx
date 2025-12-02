@@ -277,63 +277,58 @@ interface Obstacle {
 }
 
 const OBSTACLES: Obstacle[] = [
-    // --- Outer Boundaries (60x60) ---
-    { position: [0, 7.5, 30], size: [60, 15, 2], type: 'WALL', texture: 'WALL' },
-    { position: [0, 7.5, -30], size: [60, 15, 2], type: 'WALL', texture: 'WALL' },
-    { position: [-30, 7.5, 0], size: [2, 15, 60], type: 'WALL', texture: 'WALL' },
-    { position: [30, 7.5, 0], size: [2, 15, 60], type: 'WALL', texture: 'WALL' },
+    // --- Limites do Mapa (60x60) ---
+    { position: [0, 7.5, 30], size: [60, 15, 2], type: 'WALL', texture: 'WALL' }, // Sul
+    { position: [0, 7.5, -30], size: [60, 15, 2], type: 'WALL', texture: 'WALL' }, // Norte
+    { position: [-30, 7.5, 0], size: [2, 15, 60], type: 'WALL', texture: 'WALL' }, // Oeste
+    { position: [30, 7.5, 0], size: [2, 15, 60], type: 'WALL', texture: 'WALL' }, // Leste
 
-    // --- Center Structure ---
-    // Large central pillar (The grey rectangle in the middle)
-    { position: [0, 4, 0], size: [6, 8, 20], type: 'WALL', texture: 'WALL' },
+    // --- Portões (Stubs) ---
+    // Norte
+    { position: [-6, 4, -28], size: [2, 8, 6], type: 'WALL', texture: 'WALL' },
+    { position: [6, 4, -28], size: [2, 8, 6], type: 'WALL', texture: 'WALL' },
+    // Sul
+    { position: [-6, 4, 28], size: [2, 8, 6], type: 'WALL', texture: 'WALL' },
+    { position: [6, 4, 28], size: [2, 8, 6], type: 'WALL', texture: 'WALL' },
 
-    // --- North Sector (Top) ---
-    // Top Gate Left
-    { position: [-6, 4, -28], size: [2, 8, 4], type: 'WALL', texture: 'WALL' },
-    // Top Gate Right
-    { position: [6, 4, -28], size: [2, 8, 4], type: 'WALL', texture: 'WALL' },
+    // --- Centro ---
+    // Bloco central grande
+    { position: [0, 4, 0], size: [9, 8, 20], type: 'WALL', texture: 'WALL' },
 
-    // --- West Sector (Left) ---
-    // Top-Left Horizontal Bar
-    { position: [-20, 4, -18], size: [16, 8, 2], type: 'WALL', texture: 'WALL' },
+    // --- Setor Noroeste (Superior Esquerdo) ---
+    // Barra horizontal superior
+    { position: [-15, 4, -18], size: [20, 8, 2], type: 'WALL', texture: 'WALL' },
+    // "T" conectado - vertical
+    { position: [-15, 4, -8], size: [2, 8, 18], type: 'WALL', texture: 'WALL' },
+    // Pequena vertical na parede oeste
+    { position: [-26, 4, -15], size: [2, 8, 8], type: 'WALL', texture: 'WALL' },
+
+    // --- Setor Nordeste (Superior Direito) ---
+    // Barra horizontal longa superior
+    { position: [21, 4, -20], size: [18, 8, 1.5], type: 'WALL', texture: 'WALL' },
+    // Vertical pequena no canto
+    { position: [27, 4, -5], size: [1, 8, 8], type: 'WALL', texture: 'WALL', rotation: [0, Math.PI / 2, 0] },
     
-    // Mid-Left Vertical Bar
-    { position: [-18, 4, -8], size: [2, 8, 12], type: 'WALL', texture: 'WALL' },
-    // Mid-Left Horizontal Bar (Connected to Vertical)
-    { position: [-12, 4, -2], size: [10, 8, 2], type: 'WALL', texture: 'WALL' },
+    { position: [15, 4, -15], size: [1, 8, 6], type: 'WALL', texture: 'WALL', rotation: [0, Math.PI / 2, 0] },
+    
+    { position: [18, 4, -12.5], size: [1, 8, 6], type: 'WALL', texture: 'WALL' },
+    
+    { position: [12.3, 4, -7.5], size: [1, 8, 16], type: 'WALL', texture: 'WALL' },
 
-    // Bottom-Left Vertical Bar
-    { position: [-18, 4, 15], size: [2, 8, 14], type: 'WALL', texture: 'WALL' },
-    // Bottom-Left Long Horizontal Bar
-    { position: [-8, 4, 22], size: [22, 8, 2], type: 'WALL', texture: 'WALL' },
+    { position: [15, 4, 0.9], size: [1, 8, 17], type: 'WALL', texture: 'WALL', rotation: [0, Math.PI / 2, 0] },
 
-    // Far-Left Isolated Block
-    { position: [-27, 4, 15], size: [4, 8, 12], type: 'WALL', texture: 'WALL' },
-    // Small vertical block above the far-left one
-    { position: [-22, 4, -5], size: [2, 8, 6], type: 'WALL', texture: 'WALL' },
+    // --- Setor Sudoeste (Inferior Esquerdo) ---
+    // Barra horizontal
+    { position: [-18, 4, 16], size: [14, 8, 2], type: 'WALL', texture: 'WALL' },
+    // Pequena vertical próxima à parede oeste
+    { position: [-26, 4, 8], size: [2, 8, 8], type: 'WALL', texture: 'WALL' },
 
-    // --- East Sector (Right) ---
-    // Top-Right Horizontal Bar
-    { position: [20, 4, -18], size: [16, 8, 2], type: 'WALL', texture: 'WALL' },
-
-    // Mid-Right Vertical Bar (Longer)
-    { position: [18, 4, -5], size: [2, 8, 18], type: 'WALL', texture: 'WALL' },
-    // Mid-Right Horizontal Bar (Connected)
-    { position: [12, 4, 4], size: [10, 8, 2], type: 'WALL', texture: 'WALL' },
-
-    // Bottom-Right Vertical Bar
-    { position: [18, 4, 20], size: [2, 8, 10], type: 'WALL', texture: 'WALL' },
-    // Bottom-Right Horizontal Bar
-    { position: [24, 4, 16], size: [10, 8, 2], type: 'WALL', texture: 'WALL' },
-
-    // Far-Right Isolated Block (Small horizontal)
-    { position: [27, 4, 0], size: [4, 8, 2], type: 'WALL', texture: 'WALL' },
-
-    // --- South Sector (Bottom) ---
-    // Bottom Gate Left
-    { position: [-6, 4, 28], size: [2, 8, 4], type: 'WALL', texture: 'WALL' },
-    // Bottom Gate Right
-    { position: [6, 4, 28], size: [2, 8, 4], type: 'WALL', texture: 'WALL' },
+    // --- Setor Sudeste (Inferior Direito) ---
+    // "L" invertido
+    { position: [18, 4, 18], size: [2, 8, 16], type: 'WALL', texture: 'WALL' }, // Vertical
+    { position: [24, 4, 10], size: [10, 8, 2], type: 'WALL', texture: 'WALL' }, // Horizontal
+    // Vertical extra no canto
+    { position: [12, 4, 22], size: [2, 8, 10], type: 'WALL', texture: 'WALL' },
 ];
 
 function TexturedObstacle({ obs, textures }: { obs: Obstacle, textures: any }) {
