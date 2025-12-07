@@ -35,7 +35,8 @@ interface Room {
   votes: Record<string, number>;
   gameStarted: boolean;
   teamScores: Record<string, number>;
-  flagCarrierId: string | null;
+  redFlagCarrierId: string | null;
+  blueFlagCarrierId: string | null;
   hostId: string;
   name: string;
   private: boolean;

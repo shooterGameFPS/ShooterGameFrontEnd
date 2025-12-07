@@ -304,8 +304,8 @@ const OBSTACLES: Obstacle[] = [
     { position: [-15.5, 4, -3.5], size: [1, 8, 11], type: 'WALL', texture: 'WALL' },
     { position: [-19.8, 4, 1.5], size: [1, 8, 7.5], type: 'WALL', texture: 'WALL', rotation: [0, Math.PI / 2, 0] },
     // Pequena vertical na parede oeste
-    { position: [-24.2, 4, -18.5], size: [1, 8, 10.1], type: 'WALL', texture: 'WALL',rotation: [0, Math.PI / 2, 0] },
-    { position: [-24.2, 4, -4.5], size: [1, 8, 10.1], type: 'WALL', texture: 'WALL',rotation: [0, Math.PI / 2, 0] },
+    { position: [-24.2, 4, -18.5], size: [1, 8, 10.1], type: 'WALL', texture: 'WALL', rotation: [0, Math.PI / 2, 0] },
+    { position: [-24.2, 4, -4.5], size: [1, 8, 10.1], type: 'WALL', texture: 'WALL', rotation: [0, Math.PI / 2, 0] },
     { position: [-23.4, 4, -12], size: [1, 8, 6], type: 'WALL', texture: 'WALL' },
 
     // --- Setor Nordeste (Superior Direito) ---
@@ -313,12 +313,12 @@ const OBSTACLES: Obstacle[] = [
     { position: [21, 4, -20], size: [18, 8, 1.5], type: 'WALL', texture: 'WALL' },
     // Vertical pequena no canto
     { position: [27, 4, -5], size: [1, 8, 8], type: 'WALL', texture: 'WALL', rotation: [0, Math.PI / 2, 0] },
-    
+
     { position: [15, 4, -15], size: [1, 8, 6], type: 'WALL', texture: 'WALL', rotation: [0, Math.PI / 2, 0] },
     { position: [4.5, 4, -12.5], size: [1, 8, 15], type: 'WALL', texture: 'WALL', rotation: [0, Math.PI / 2, 0] },
-    
+
     { position: [18, 4, -12.5], size: [1, 8, 6], type: 'WALL', texture: 'WALL' },
-    
+
     { position: [12.3, 4, -7.5], size: [1, 8, 16], type: 'WALL', texture: 'WALL' },
 
     { position: [15, 4, 0.9], size: [1, 8, 17], type: 'WALL', texture: 'WALL', rotation: [0, Math.PI / 2, 0] },
@@ -505,6 +505,35 @@ function PlayerControls({ isThirdPerson, toggleView }: { isThirdPerson: boolean,
             document.removeEventListener('pointerlockchange', onLockChange);
         };
     }, [isLocked, settings, camera, toggleView]);
+
+    // Sync with Server Position (Teleports/Spawns)
+    useEffect(() => {
+        if (!player || !room || !room.players[player.id]) return;
+
+        const serverPlayer = room.players[player.id];
+        const dist = Math.sqrt(
+            Math.pow(serverPlayer.x - player.x, 2) +
+            Math.pow(serverPlayer.y - player.y, 2) +
+            Math.pow(serverPlayer.z - player.z, 2)
+        );
+
+        // If server differs significantly (e.g. > 5 units), snap to it
+        if (dist > 5.0) {
+            console.log("Teleporting to Server Position", serverPlayer);
+            player.x = serverPlayer.x;
+            player.y = serverPlayer.y;
+            player.z = serverPlayer.z;
+            velocity.current.set(0, 0, 0); // Reset physics velocity
+        }
+
+        // Sync vital stats
+        if (player.hasFlag !== serverPlayer.hasFlag) {
+            player.hasFlag = serverPlayer.hasFlag;
+        }
+        if (player.health !== serverPlayer.health) {
+            player.health = serverPlayer.health;
+        }
+    }, [room, player]);
 
     useFrame((state, delta) => {
         if (!player || !room || !isLocked) return;
@@ -746,27 +775,39 @@ function PlayerControls({ isThirdPerson, toggleView }: { isThirdPerson: boolean,
 
         // --- Game Logic (CTF & Sync) ---
         if (room.gameMode === 'CTF') {
-            // Pickup Flag (Center)
-            if (!room.flagCarrierId && player.x > -1 && player.x < 1 && player.z > -1 && player.z < 1) {
+            const pos = player;
+            // Pickup Red Flag (by Blue Team) - South Base
+            if (player.team === 'BLUE' && !room.redFlagCarrierId &&
+                pos.x > -2 && pos.x < 2 && pos.z > 26 && pos.z < 30) {
                 stompClient.publish({
                     destination: `/app/flag/${room.code}`,
-                    body: JSON.stringify({ action: 'PICKUP', playerId: player.id }),
+                    body: JSON.stringify({ action: 'PICKUP_RED', playerId: player.id }),
                     headers: { 'content-type': 'application/json' }
                 });
             }
 
-            // Capture Flag (Base)
+            // Pickup Blue Flag (by Red Team) - North Base
+            if (player.team === 'RED' && !room.blueFlagCarrierId &&
+                pos.x > -2 && pos.x < 2 && pos.z > -30 && pos.z < -26) {
+                stompClient.publish({
+                    destination: `/app/flag/${room.code}`,
+                    body: JSON.stringify({ action: 'PICKUP_BLUE', playerId: player.id }),
+                    headers: { 'content-type': 'application/json' }
+                });
+            }
+
+            // Capture (Bring Opponent Flag to Own Base)
             if (player.hasFlag) {
-                // Red Base (10, 10)
-                if (player.team === 'RED' && player.x > 8 && player.x < 12 && player.z > 8 && player.z < 12) {
+                // Red Team Captures at Red Base (South)
+                if (player.team === 'RED' && pos.z > 25) {
                     stompClient.publish({
                         destination: `/app/flag/${room.code}`,
                         body: JSON.stringify({ action: 'CAPTURE', playerId: player.id }),
                         headers: { 'content-type': 'application/json' }
                     });
                 }
-                // Blue Base (-10, -10)
-                if (player.team === 'BLUE' && player.x > -12 && player.x < -8 && player.z > -12 && player.z < -8) {
+                // Blue Team Captures at Blue Base (North)
+                if (player.team === 'BLUE' && pos.z < -25) {
                     stompClient.publish({
                         destination: `/app/flag/${room.code}`,
                         body: JSON.stringify({ action: 'CAPTURE', playerId: player.id }),
@@ -780,7 +821,6 @@ function PlayerControls({ isThirdPerson, toggleView }: { isThirdPerson: boolean,
         const now = Date.now();
         if (now - lastUpdate.current > 50) { // 20 updates per second
             player.rotationY = euler.current.y; // Sync rotation
-            console.log("SENDING MOVE:", player.x, player.y, player.z);
             stompClient.publish({
                 destination: `/app/move/${room.code}`,
                 body: JSON.stringify(player),
@@ -936,26 +976,38 @@ function PlayerControls({ isThirdPerson, toggleView }: { isThirdPerson: boolean,
     return null; // No visual component
 }
 
-function Flag() {
+function Flag({ team, position, rotation }: { team: string, position: [number, number, number], rotation?: [number, number, number] }) {
     const ref = useRef<THREE.Group>(null);
+    const color = team === 'RED' ? '#ef4444' : '#3b82f6';
+
     useFrame((state) => {
         if (ref.current) {
-            ref.current.rotation.y += 0.02;
-            ref.current.position.y = 1 + Math.sin(state.clock.elapsedTime * 2) * 0.2;
+            // Gentle wave effect
+            ref.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.5) * 0.1;
         }
     });
 
     return (
-        <group ref={ref} position={[0, 1, 0]}>
-            <mesh>
-                <cylinderGeometry args={[0.05, 0.05, 2]} />
-                <meshStandardMaterial color="gold" metalness={0.8} roughness={0.2} />
-            </mesh>
-            <mesh position={[0, 0.5, 0.4]}>
-                <boxGeometry args={[0.1, 0.6, 0.8]} />
-                <meshStandardMaterial color="yellow" emissive="orange" emissiveIntensity={0.5} />
-            </mesh>
-            <pointLight distance={3} intensity={2} color="gold" />
+        <group position={position} rotation={rotation ? new THREE.Euler(...rotation) : undefined}>
+            <group ref={ref}>
+                {/* Pole */}
+                <mesh position={[0, 1.5, 0]} castShadow>
+                    <cylinderGeometry args={[0.04, 0.04, 3]} />
+                    <meshStandardMaterial color="#4b5563" roughness={0.5} />
+                </mesh>
+                {/* Flag Cloth */}
+                <mesh position={[0, 2.4, 0.6]} castShadow>
+                    <boxGeometry args={[0.05, 0.8, 1.2]} />
+                    <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.2} roughness={0.3} />
+                </mesh>
+                {/* Top Knob */}
+                <mesh position={[0, 3, 0]}>
+                    <sphereGeometry args={[0.08]} />
+                    <meshStandardMaterial color="#fbbf24" metalness={1} roughness={0.2} />
+                </mesh>
+            </group>
+            {/* Base Light */}
+            <pointLight distance={5} intensity={1} color={color} position={[0, 2, 0]} />
         </group>
     );
 }
@@ -1095,13 +1147,14 @@ export default function GameCanvas() {
                 {
                     room?.gameMode === 'CTF' && (
                         <>
-                            {!room.flagCarrierId && <Flag />}
-                            <Base team="RED" position={[10, 0.1, 10]} />
-                            <Base team="BLUE" position={[-10, 0.1, -10]} />
+                            {!room.redFlagCarrierId && <Flag team="RED" position={[0, 0, 28]} rotation={[0, Math.PI, 0]} />}
+                            {!room.blueFlagCarrierId && <Flag team="BLUE" position={[0, 0, -28]} />}
+
+                            <Base team="RED" position={[0, 0.1, 28]} />
+                            <Base team="BLUE" position={[0, 0.1, -28]} />
                         </>
                     )
                 }
-
                 {
                     room && Object.values(room.players).map((p: any) => (
                         (p.id !== player?.id || isThirdPerson) && <PlayerModel key={p.id} player={p.id === player?.id ? player : p} isLocal={p.id === player?.id} />
@@ -1236,9 +1289,9 @@ function Minimap({ expanded }: { expanded: boolean }) {
                     >
                         {/* Direction Arrow */}
                         <div
-                            className="absolute top-0 left-1/2 w-0 h-0 border-l-[3px] border-r-[3px] border-b-[6px] border-l-transparent border-r-transparent border-b-white transform -translate-x-1/2 -translate-y-full origin-bottom"
+                            className="absolute top-1/2 left-1/2 w-0 h-0 border-l-[3px] border-r-[3px] border-b-[6px] border-l-transparent border-r-transparent border-b-white transform origin-center z-20"
                             style={{
-                                transform: `translateX(-50%) translateY(-50%) rotate(${-p.rotationY + Math.PI}rad) scale(${expanded ? 1.5 : 1})`
+                                transform: `translate(-50%, -50%) rotate(${-p.rotationY}rad) translateY(-${expanded ? 10 : 8}px)`
                             }}
                         />
                     </div>
