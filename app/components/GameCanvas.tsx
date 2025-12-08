@@ -10,7 +10,22 @@ import { TextureLoader } from 'three';
 import { useLoader } from '@react-three/fiber';
 
 function PlayerModel({ player, isLocal }: { player: any, isLocal: boolean }) {
-    const color = player.team === 'RED' ? '#ef4444' : player.team === 'BLUE' ? '#3b82f6' : '#ff00ff';
+    const { stompClient, room, setRoom } = useGameStore();
+
+    // Generate color based on team or ID (FFA)
+    const color = useMemo(() => {
+        if (player.team === 'RED') return '#ef4444';
+        if (player.team === 'BLUE') return '#3b82f6';
+
+        // FFA: Consistent random color based on ID
+        let hash = 0;
+        for (let i = 0; i < player.id.length; i++) {
+            hash = player.id.charCodeAt(i) + ((hash << 5) - hash);
+        }
+        const hue = Math.abs(hash % 360);
+        return `hsl(${hue}, 70%, 50%)`;
+    }, [player.team, player.id]);
+
     const darkColor = '#1f2937';
 
     const group = useRef<THREE.Group>(null);
@@ -533,6 +548,10 @@ function PlayerControls({ isThirdPerson, toggleView }: { isThirdPerson: boolean,
         if (player.health !== serverPlayer.health) {
             player.health = serverPlayer.health;
         }
+        // Fix: Sync Team assignment from server
+        if (player.team !== serverPlayer.team) {
+            player.team = serverPlayer.team;
+        }
     }, [room, player]);
 
     useFrame((state, delta) => {
@@ -1028,7 +1047,7 @@ function Base({ team, position }: { team: string, position: [number, number, num
     );
 }
 export default function GameCanvas() {
-    const { room, player } = useGameStore();
+    const { room, player, stompClient } = useGameStore();
     const [paused, setPaused] = useState(false);
     const [isThirdPerson, setIsThirdPerson] = useState(false);
     const [expandedMinimap, setExpandedMinimap] = useState(false);
@@ -1083,6 +1102,26 @@ export default function GameCanvas() {
             window.removeEventListener('keyup', handleKeyUp, { capture: true });
         };
     }, []);
+
+    // Ensure Room Subscription is Active
+    useEffect(() => {
+        if (!stompClient || !room || !player) return;
+
+        // If we are already subscribed (from Lobby), we might want to keep it.
+        // But to be safe, we add a listener here or verify. 
+        // StompJS allows multiple subscriptions.
+
+        console.log("Subscribing to room updates in GameCanvas for:", room.code);
+        const sub = stompClient.subscribe(`/topic/room/${room.code}`, (msg: any) => {
+            const updated = JSON.parse(msg.body);
+            // Optimization: Only update if changed? Zustand handles this partly.
+            // setRoom(updated); // This is imported via useGameStore()
+            // Using the store setter directly
+            useGameStore.setState({ room: updated });
+        });
+
+        return () => sub.unsubscribe();
+    }, [stompClient, room?.code]);
 
     return (
         <div id="game-canvas" className="w-full h-full">

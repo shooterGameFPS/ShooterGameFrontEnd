@@ -41,6 +41,8 @@ interface Room {
   name: string;
   private: boolean;
   password?: string;
+  manualTeamSelection: boolean;
+  balancedTeams: boolean;
 }
 
 interface GameState {
@@ -50,9 +52,11 @@ interface GameState {
   stompClient: any | null;
   settings: Settings;
   roomSubscription: any | null;
+  connected: boolean;
   setPlayer: (player: Player | null) => void;
   setRoom: (room: Room | null) => void;
   setSocket: (socket: any, stompClient: any) => void;
+  setConnected: (connected: boolean) => void;
   setSettings: (settings: Settings) => void;
   setRoomSubscription: (sub: any | null) => void;
 }
@@ -63,6 +67,7 @@ export const useGameStore = create<GameState>((set) => ({
   socket: null,
   stompClient: null,
   roomSubscription: null,
+  connected: false,
   settings: {
     sensitivityX: 1,
     sensitivityY: 1,
@@ -76,6 +81,7 @@ export const useGameStore = create<GameState>((set) => ({
   setPlayer: (player) => set({ player }),
   setRoom: (room) => set({ room }),
   setSocket: (socket, stompClient) => set({ socket, stompClient }),
+  setConnected: (connected) => set({ connected }),
   setSettings: (settings) => set({ settings }),
   setRoomSubscription: (roomSubscription) => set({ roomSubscription }),
 }));
