@@ -55,7 +55,9 @@ export default function Lobby({ connected, connect, disconnect, defaultName }: L
         setRoom(newRoom);
         // Also subscribe to the room topic
         const sub = stompClient.subscribe(`/topic/room/${newRoom.code}`, (msg: any) => {
-          setRoom(JSON.parse(msg.body));
+          const body = JSON.parse(msg.body);
+          if (body.deleted) { setRoom(null); return; }
+          setRoom(body);
         });
         setRoomSubscription(sub);
       }
@@ -84,6 +86,12 @@ export default function Lobby({ connected, connect, disconnect, defaultName }: L
       }
       return false;
     }
+    if (!player) {
+        console.warn("ensureConnected: Player is null, reconnecting...");
+        if (disconnect) disconnect();
+        if (connect && localName) connect(localName);
+        return false;
+    }
     return true;
   };
 
@@ -91,7 +99,9 @@ export default function Lobby({ connected, connect, disconnect, defaultName }: L
     if (!ensureConnected()) return;
     if (!stompClient || !player) return;
 
+    // ... logging removed for cleaner code, or kept if useful
     console.log("Creating room...", newRoomName);
+// ...
 
     try {
       const payload = {
@@ -116,6 +126,7 @@ export default function Lobby({ connected, connect, disconnect, defaultName }: L
     // Subscribe first to get updates
     const sub = stompClient.subscribe(`/topic/room/${code}`, (message: any) => {
       const updatedRoom = JSON.parse(message.body);
+      if (updatedRoom.deleted) { setRoom(null); return; }
       setRoom(updatedRoom);
     });
     setRoomSubscription(sub);
@@ -287,16 +298,40 @@ export default function Lobby({ connected, connect, disconnect, defaultName }: L
                 </div>
               )}
 
-              <div className="mt-4 w-full border-t border-gray-700 pt-6 flex flex-col items-center">
+              <div className="mt-4 w-full border-t border-gray-700 pt-6 flex flex-col items-center gap-4">
                 {isHost ? (
                   <>
-                    <p className="text-green-400 mb-4 text-sm font-bold">You are the Host. Start when ready.</p>
-                    <button onClick={startGame} className="px-8 py-3 rounded-lg bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-500 hover:to-emerald-500 font-bold shadow-lg shadow-green-900/20 transition-all transform hover:scale-105">
-                      START GAME
-                    </button>
+                    <p className="text-green-400 text-sm font-bold">You are the Host. Start when ready.</p>
+                    <div className="flex gap-4 w-full justify-center">
+                        <button 
+                            onClick={() => {
+                                if (confirm("DELETE ROOM?")) {
+                                    stompClient?.publish({ destination: `/app/delete/${room.code}`, body: player.id });
+                                }
+                            }} 
+                            className="px-6 py-3 rounded-lg bg-red-900/50 hover:bg-red-800 border border-red-700 font-bold text-red-200 transition-all"
+                        >
+                            DELETE ROOM
+                        </button>
+                        <button onClick={startGame} className="px-8 py-3 rounded-lg bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-500 hover:to-emerald-500 font-bold shadow-lg shadow-green-900/20 transition-all transform hover:scale-105">
+                        START GAME
+                        </button>
+                    </div>
                   </>
                 ) : (
-                  <p className="text-gray-400 mb-4 text-sm animate-pulse">Waiting for host to start...</p>
+                  <div className="flex flex-col items-center gap-2">
+                    <p className="text-gray-400 text-sm animate-pulse">Waiting for host to start...</p>
+                    <button 
+                        onClick={() => {
+                            if (stompClient && player) {
+                                stompClient.publish({ destination: `/app/leave/${room.code}`, body: player.id });
+                            }
+                        }}
+                        className="px-6 py-2 rounded-lg bg-red-900/30 hover:bg-red-900/50 border border-red-800/50 text-red-300 text-sm font-bold transition-all"
+                    >
+                        LEAVE ROOM
+                    </button>
+                  </div>
                 )}
               </div>
             </div>

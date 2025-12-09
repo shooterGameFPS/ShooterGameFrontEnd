@@ -43,6 +43,7 @@ interface Room {
   password?: string;
   manualTeamSelection: boolean;
   balancedTeams: boolean;
+  winner?: string;
 }
 
 interface GameState {

@@ -96,6 +96,19 @@ export default function PauseMenu({ onResume }: { onResume: () => void }) {
         );
     }
 
+    const handleDelete = () => {
+        if (confirm("Are you sure you want to DELETE this room? All players will be disconnected.")) {
+            if (stompClient && room && player) {
+                stompClient.publish({ destination: `/app/delete/${room.code}`, body: player.id });
+            }
+            // Frontend will react to "DELETED" message or connection close, 
+            // but we can also force exit locally to be sure
+            setRoom(null);
+        }
+    };
+
+    const isHost = room && player && room.hostId === player.id;
+
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
             <div className="bg-gray-900 p-8 rounded-2xl border border-gray-700 w-80 shadow-2xl flex flex-col gap-4">
@@ -115,11 +128,20 @@ export default function PauseMenu({ onResume }: { onResume: () => void }) {
                     OPTIONS
                 </button>
 
+                {isHost && (
+                    <button
+                        onClick={handleDelete}
+                        className="w-full py-4 bg-red-700 hover:bg-red-600 rounded-xl font-bold text-white shadow-lg transition-all transform hover:scale-105 border border-red-500"
+                    >
+                        DELETE ROOM
+                    </button>
+                )}
+
                 <button
                     onClick={handleExit}
                     className="w-full py-4 bg-red-600 hover:bg-red-500 rounded-xl font-bold text-white shadow-lg transition-all transform hover:scale-105"
                 >
-                    EXIT TO LOBBY
+                    LEAVE ROOM
                 </button>
             </div>
         </div>

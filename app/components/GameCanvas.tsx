@@ -217,6 +217,11 @@ function PlayerModel({ player, isLocal }: { player: any, isLocal: boolean }) {
         group.current.rotation.set(0, player.rotationY + Math.PI, 0);
     });
 
+    // Use server truth for game state (flag) to ensure instant updates, 
+    // while keeping local physics for position/rotation.
+    const serverPlayer = room?.players[player.id];
+    const hasFlag = serverPlayer ? serverPlayer.hasFlag : player.hasFlag;
+
     return (
         <group ref={group}>
             {/* Torso */}
@@ -276,6 +281,27 @@ function PlayerModel({ player, isLocal }: { player: any, isLocal: boolean }) {
             <mesh ref={backpack} castShadow position={[0, 1.0, -0.2]}>
                 <boxGeometry args={[0.4, 0.5, 0.15]} />
                 <meshStandardMaterial color="#374151" roughness={0.7} />
+                
+                {/* Captured Flag Visual */}
+                {hasFlag && (
+                    <group position={[-0.4, -0.2, 0]} rotation={[0, 0, -0.8]}>
+                        {/* Pole */}
+                        <mesh position={[0, 0.6, 0]}>
+                            <cylinderGeometry args={[0.02, 0.02, 1.2]} />
+                            <meshStandardMaterial color="#6b7280" />
+                        </mesh>
+                        {/* Flag Cloth (Enemy Color) */}
+                        <mesh position={[0.24, 0.954, 0.035]} rotation={[0, 1.4, 0]}>
+                            <boxGeometry args={[0.02, 0.4, 0.5]} />
+                             {/* If I am RED, I hold BLUE flag. If I am BLUE, I hold RED flag. */}
+                            <meshStandardMaterial 
+                                color={player.team === 'RED' ? '#3b82f6' : '#ef4444'} 
+                                emissive={player.team === 'RED' ? '#3b82f6' : '#ef4444'} 
+                                emissiveIntensity={0.5} 
+                            />
+                        </mesh>
+                    </group>
+                )}
             </mesh>
         </group>
     );
@@ -816,22 +842,30 @@ function PlayerControls({ isThirdPerson, toggleView }: { isThirdPerson: boolean,
             }
 
             // Capture (Bring Opponent Flag to Own Base)
+            // Capture (Bring Opponent Flag to Own Base)
             if (player.hasFlag) {
-                // Red Team Captures at Red Base (South)
-                if (player.team === 'RED' && pos.z > 25) {
-                    stompClient.publish({
-                        destination: `/app/flag/${room.code}`,
-                        body: JSON.stringify({ action: 'CAPTURE', playerId: player.id }),
-                        headers: { 'content-type': 'application/json' }
-                    });
+                // Red Team Captures at Red Base (South) - Visual at (0, 28)
+                // Check distance < 3
+                if (player.team === 'RED') {
+                    const dist = Math.sqrt(Math.pow(pos.x - 0, 2) + Math.pow(pos.z - 28, 2));
+                    if (dist < 3.0) {
+                        stompClient.publish({
+                            destination: `/app/flag/${room.code}`,
+                            body: JSON.stringify({ action: 'CAPTURE', playerId: player.id }),
+                            headers: { 'content-type': 'application/json' }
+                        });
+                    }
                 }
-                // Blue Team Captures at Blue Base (North)
-                if (player.team === 'BLUE' && pos.z < -25) {
-                    stompClient.publish({
-                        destination: `/app/flag/${room.code}`,
-                        body: JSON.stringify({ action: 'CAPTURE', playerId: player.id }),
-                        headers: { 'content-type': 'application/json' }
-                    });
+                // Blue Team Captures at Blue Base (North) - Visual at (0, -28)
+                if (player.team === 'BLUE') {
+                    const dist = Math.sqrt(Math.pow(pos.x - 0, 2) + Math.pow(pos.z - (-28), 2));
+                    if (dist < 3.0) {
+                        stompClient.publish({
+                            destination: `/app/flag/${room.code}`,
+                            body: JSON.stringify({ action: 'CAPTURE', playerId: player.id }),
+                            headers: { 'content-type': 'application/json' }
+                        });
+                    }
                 }
             }
         }
@@ -1114,6 +1148,10 @@ export default function GameCanvas() {
         console.log("Subscribing to room updates in GameCanvas for:", room.code);
         const sub = stompClient.subscribe(`/topic/room/${room.code}`, (msg: any) => {
             const updated = JSON.parse(msg.body);
+            if (updated.deleted) {
+                useGameStore.setState({ room: null });
+                return;
+            }
             // Optimization: Only update if changed? Zustand handles this partly.
             // setRoom(updated); // This is imported via useGameStore()
             // Using the store setter directly
@@ -1126,6 +1164,19 @@ export default function GameCanvas() {
     return (
         <div id="game-canvas" className="w-full h-full">
             {paused && <PauseMenu onResume={handleResume} />}
+
+            {/* Winner Overlay */}
+            {room?.winner && (
+                <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center z-50 animate-in fade-in duration-500">
+                    <h1 className="text-6xl font-black text-white mb-4 drop-shadow-[0_0_15px_rgba(255,255,255,0.5)] tracking-wider">
+                        VICTORY
+                    </h1>
+                    <div className={`text-8xl font-black mb-8 ${room.winner === 'RED' ? 'text-red-500 drop-shadow-[0_0_30px_rgba(239,68,68,0.8)]' : 'text-blue-500 drop-shadow-[0_0_30px_rgba(59,130,246,0.8)]'}`}>
+                        {room.winner} TEAM
+                    </div>
+                    <p className="text-white/70 text-xl animate-pulse">Returning to Lobby...</p>
+                </div>
+            )}
 
             <div className="absolute top-0 left-0 w-full p-4 z-10 select-none pointer-events-none flex justify-between items-start">
                 <div className="bg-black/50 backdrop-blur-md p-4 rounded-xl border border-white/10">
