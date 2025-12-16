@@ -36,6 +36,7 @@ export default function Home() {
           health: 100,
           team: 'NONE',
           hasFlag: false,
+          hasBomb: false,
           kills: 0,
           deaths: 0,
           assists: 0,

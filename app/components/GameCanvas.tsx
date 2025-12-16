@@ -9,7 +9,33 @@ import * as THREE from 'three';
 import { TextureLoader } from 'three';
 import { useLoader } from '@react-three/fiber';
 
-function PlayerModel({ player, isLocal }: { player: any, isLocal: boolean }) {
+function BombModel({ position, rotation, onBack = false, scale }: { position?: [number, number, number], rotation?: [number, number, number], onBack?: boolean, scale?: number }) {
+    // C4 Style Bomb
+    return (
+        <group position={position} rotation={rotation ? new THREE.Euler(...rotation) : undefined} scale={scale ?? (onBack ? 0.6 : 0.8)}>
+            <mesh castShadow receiveShadow>
+                <boxGeometry args={[0.3, 0.1, 0.5]} />
+                <meshStandardMaterial color="#3f3f46" /> {/* Dark Grey wrap */}
+            </mesh>
+            {/* Screen/Keypad */}
+            <mesh position={[0, 0.051, 0.1]}>
+                <planeGeometry args={[0.2, 0.15]} />
+                <meshStandardMaterial color="#10b981" emissive="#10b981" emissiveIntensity={0.5} />
+            </mesh>
+            {/* Wires */}
+            <mesh position={[0.05, 0.06, -0.1]}>
+                <cylinderGeometry args={[0.01, 0.01, 0.2]} />
+                <meshStandardMaterial color="red" />
+            </mesh>
+            <mesh position={[-0.05, 0.06, -0.1]}>
+                <cylinderGeometry args={[0.01, 0.01, 0.2]} />
+                <meshStandardMaterial color="blue" />
+            </mesh>
+        </group>
+    );
+}
+
+function PlayerModel({ player, isLocal, holdingBomb }: { player: any, isLocal: boolean, holdingBomb?: boolean }) {
     const { stompClient, room, setRoom } = useGameStore();
 
     // Generate color based on team or ID (FFA)
@@ -162,6 +188,17 @@ function PlayerModel({ player, isLocal }: { player: any, isLocal: boolean }) {
             tRightLegPosZ = -Math.sin(time * speed) * 0.3;
         }
 
+
+        // Override for Bomb Holding
+        if (holdingBomb) {
+            tRightArmRotX = -1.2; // Hold arm up (approx 90 degrees)
+            if (rightArmGroup.current) {
+                // rightArmGroup.current.position.z = 0.3; // slightly forward 
+                // actually tArmGroupZ is used for interpolation, lets override that if we want smooth transition
+                // but tRightArmRotX is what we want to target mainly.
+            }
+        }
+
         // Apply Lerp
         if (body.current) {
             body.current.position.y = THREE.MathUtils.lerp(body.current.position.y, tBodyY, lerpFactor);
@@ -256,11 +293,19 @@ function PlayerModel({ player, isLocal }: { player: any, isLocal: boolean }) {
                     <meshStandardMaterial color={darkColor} roughness={0.5} metalness={0.5} />
                 </mesh>
             </group>
+
             <group ref={rightArmGroup} position={[0.45, 1.1, 0]}>
                 <mesh ref={rightArm} castShadow position={[0, -0.3, 0]}>
                     <boxGeometry args={[0.2, 0.6, 0.2]} />
                     <meshStandardMaterial color={darkColor} roughness={0.5} metalness={0.5} />
                 </mesh>
+
+                {/* Bomb in Hand */}
+                {holdingBomb && (
+                    <group position={[0, -0.6, 0.15]} rotation={[0, 3.14, 1.57]}>
+                        <BombModel scale={0.8} />
+                    </group>
+                )}
             </group>
 
             {/* Legs */}
@@ -281,7 +326,12 @@ function PlayerModel({ player, isLocal }: { player: any, isLocal: boolean }) {
             <mesh ref={backpack} castShadow position={[0, 1.0, -0.2]}>
                 <boxGeometry args={[0.4, 0.5, 0.15]} />
                 <meshStandardMaterial color="#374151" roughness={0.7} />
-                
+
+                {/* Bomb on Back (If has bomb but not holding it OR remote player with bomb) */}
+                {player.hasBomb && !holdingBomb && (
+                    <BombModel position={[0, 0, 0.1]} rotation={[0, 0, 1.57]} onBack={true} />
+                )}
+
                 {/* Captured Flag Visual */}
                 {hasFlag && (
                     <group position={[-0.4, -0.2, 0]} rotation={[0, 0, -0.8]}>
@@ -293,11 +343,11 @@ function PlayerModel({ player, isLocal }: { player: any, isLocal: boolean }) {
                         {/* Flag Cloth (Enemy Color) */}
                         <mesh position={[0.24, 0.954, 0.035]} rotation={[0, 1.4, 0]}>
                             <boxGeometry args={[0.02, 0.4, 0.5]} />
-                             {/* If I am RED, I hold BLUE flag. If I am BLUE, I hold RED flag. */}
-                            <meshStandardMaterial 
-                                color={player.team === 'RED' ? '#3b82f6' : '#ef4444'} 
-                                emissive={player.team === 'RED' ? '#3b82f6' : '#ef4444'} 
-                                emissiveIntensity={0.5} 
+                            {/* If I am RED, I hold BLUE flag. If I am BLUE, I hold RED flag. */}
+                            <meshStandardMaterial
+                                color={player.team === 'RED' ? '#3b82f6' : '#ef4444'}
+                                emissive={player.team === 'RED' ? '#3b82f6' : '#ef4444'}
+                                emissiveIntensity={0.5}
                             />
                         </mesh>
                     </group>
@@ -377,6 +427,11 @@ const OBSTACLES: Obstacle[] = [
     { position: [17.8, 4, 7.5], size: [11.3, 8, 1], type: 'WALL', texture: 'WALL' }, // Horizontal
     // Vertical extra no canto
     { position: [-4.6, 4, 17.5], size: [1, 8, 21], type: 'WALL', texture: 'WALL', rotation: [0, Math.PI / 2, 0] },
+];
+
+const BOMB_ZONES = [
+    { name: 'A', minX: -29, maxX: -23.9, minZ: -18, maxZ: -5, color: 'gold' },
+    { name: 'B', minX: 12.75, maxX: 17.5, minZ: -14.5, maxZ: 0.48, color: 'gold' }
 ];
 
 function TexturedObstacle({ obs, textures }: { obs: Obstacle, textures: any }) {
@@ -483,14 +538,127 @@ function Map() {
             {OBSTACLES.map((obs, i) => (
                 <TexturedObstacle key={i} obs={obs} textures={textures} />
             ))}
+
+            {/* Bomb Zones Indicators */}
+            {BOMB_ZONES.map((zone, i) => (
+                <mesh key={i} position={[(zone.minX + zone.maxX) / 2, 0.05, (zone.minZ + zone.maxZ) / 2]} rotation={[-Math.PI / 2, 0, 0]}>
+                    <planeGeometry args={[Math.abs(zone.maxX - zone.minX), Math.abs(zone.maxZ - zone.minZ)]} />
+                    <meshBasicMaterial color={zone.color} opacity={0.3} transparent side={THREE.DoubleSide} />
+                </mesh>
+            ))}
+            {/* Outline for Bomb Zones */}
+            {BOMB_ZONES.map((zone, i) => (
+                <lineSegments key={`line-${i}`} position={[(zone.minX + zone.maxX) / 2, 0.06, (zone.minZ + zone.maxZ) / 2]} rotation={[-Math.PI / 2, 0, 0]}>
+                    <edgesGeometry args={[new THREE.PlaneGeometry(Math.abs(zone.maxX - zone.minX), Math.abs(zone.maxZ - zone.minZ))]} />
+                    <lineBasicMaterial color="yellow" linewidth={2} />
+                </lineSegments>
+            ))}
+
+        </group>
+    );
+}
+
+function DroppedBomb() {
+    const { room } = useGameStore();
+    const ref = useRef<THREE.Group>(null);
+
+    useFrame((state) => {
+        if (ref.current && room) {
+            ref.current.rotation.y += state.clock.getDelta() * 1;
+            ref.current.position.y = room.bombY + 0.5 + Math.sin(state.clock.elapsedTime * 2) * 0.1;
+        }
+    });
+
+    if (room?.bombStatus !== 'DROPPED' && room?.bombStatus !== 'PLANTED') return null;
+
+    const isPlanted = room.bombStatus === 'PLANTED';
+
+    return (
+        <group ref={ref} position={[room.bombX, room.bombY, room.bombZ]}>
+            <BombModel scale={0.8} />
+            {isPlanted && (
+                <pointLight color="red" intensity={2} distance={5} decay={2} />
+            )}
+            {!isPlanted && (
+                <>
+                    <pointLight color="red" intensity={2} distance={3} />
+                    <mesh position={[0, -0.5, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                        <ringGeometry args={[0.4, 0.5, 32]} />
+                        <meshBasicMaterial color="red" opacity={0.5} transparent side={THREE.DoubleSide} />
+                    </mesh>
+                </>
+            )}
+            {/* Visual beep for planted bomb could be added here in useFrame */}
+        </group>
+    );
+}
+
+
+
+function BuyPhaseBarriers() {
+    const { room } = useGameStore();
+
+    const texture = useMemo(() => {
+        if (typeof document === 'undefined') return null;
+        const canvas = document.createElement('canvas');
+        canvas.width = 64;
+        canvas.height = 64;
+        const context = canvas.getContext('2d');
+        if (context) {
+            // Semi-transparent Cyan Background
+            context.fillStyle = 'rgba(0, 50, 50, 0.2)';
+            context.fillRect(0, 0, 64, 64);
+
+            // Cyan Stripes
+            context.strokeStyle = '#00ffff';
+            context.lineWidth = 4;
+            context.beginPath();
+            // Draw diagonal lines
+            for (let i = -64; i < 128; i += 16) {
+                context.moveTo(i, 0);
+                context.lineTo(i + 64, 64);
+            }
+            context.stroke();
+        }
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(30, 5); // Repeat across the wide barrier
+        return tex;
+    }, []);
+
+    if (!room?.isBuyPhase) return null;
+
+    return (
+        <group>
+            {/* South Barrier (Z=22) */}
+            <mesh position={[0, 5, 22]}>
+                <planeGeometry args={[60, 10]} />
+                <meshBasicMaterial map={texture} color="#00ffff" transparent opacity={0.6} side={THREE.DoubleSide} />
+            </mesh>
+            {/* Floor Line */}
+            <mesh position={[0, 0.05, 22]} rotation={[-Math.PI / 2, 0, 0]}>
+                <planeGeometry args={[60, 0.5]} />
+                <meshBasicMaterial color="#00ffff" />
+            </mesh>
+
+            {/* North Barrier (Z=-22) */}
+            <mesh position={[0, 5, -22]}>
+                <planeGeometry args={[60, 10]} />
+                <meshBasicMaterial map={texture} color="#00ffff" transparent opacity={0.6} side={THREE.DoubleSide} />
+            </mesh>
+            {/* Floor Line */}
+            <mesh position={[0, 0.05, -22]} rotation={[-Math.PI / 2, 0, 0]}>
+                <planeGeometry args={[60, 0.5]} />
+                <meshBasicMaterial color="#00ffff" />
+            </mesh>
         </group>
     );
 }
 
 import PauseMenu from './PauseMenu';
 
-function PlayerControls({ isThirdPerson, toggleView }: { isThirdPerson: boolean, toggleView: () => void }) {
-    const { player, stompClient, room, settings } = useGameStore();
+function PlayerControls({ isThirdPerson, toggleView, selectedSlot, setSelectedSlot }: { isThirdPerson: boolean, toggleView: () => void, selectedSlot: string, setSelectedSlot: (s: string) => void }) {
+    const { player, stompClient, room, settings, interaction, setInteraction } = useGameStore();
     const { camera, gl } = useThree();
     const keys = useRef<{ [key: string]: boolean }>({});
     const lastUpdate = useRef(0);
@@ -503,6 +671,66 @@ function PlayerControls({ isThirdPerson, toggleView }: { isThirdPerson: boolean,
     const PLAYER_HEIGHT = 1.6;
     const PLAYER_RADIUS = 0.3;
 
+    // Continuous Frame Logic for Interaction
+    useFrame((state, delta) => {
+        if (!player || !room) return;
+
+        const isHoldingE = isLocked && keys.current['KeyE'];
+
+        let newInteraction: { type: 'PLANT' | 'DEFUSE', progress: number } | null = null;
+
+        // Planting Conditions
+        // Allow planting if I am on Attack Team
+        if (isHoldingE && player.hasBomb && selectedSlot === 'BOMB' && room.bombStatus === 'CARRIED' && player.team === room.attackTeam) {
+            const inZone = BOMB_ZONES.some(z =>
+                player.x >= z.minX && player.x <= z.maxX &&
+                player.z >= z.minZ && player.z <= z.maxZ
+            );
+
+            if (inZone) {
+                newInteraction = { type: 'PLANT', progress: (interaction?.type === 'PLANT' ? interaction.progress : 0) + delta };
+            }
+        }
+
+        // Defusing Conditions
+        // Allow defusing if I am NOT on Attack Team (Defender)
+        else if (isHoldingE && room.bombStatus === 'PLANTED' && player.team !== room.attackTeam) {
+            // Check distance to bomb
+            const dist = Math.sqrt(
+                Math.pow(player.x - room.bombX, 2) +
+                Math.pow(player.y - room.bombY, 2) +
+                Math.pow(player.z - room.bombZ, 2)
+            );
+
+            if (dist < 3.0) {
+                newInteraction = { type: 'DEFUSE', progress: (interaction?.type === 'DEFUSE' ? interaction.progress : 0) + delta };
+            }
+        }
+
+        // Completion Logic
+        if (newInteraction) {
+            const maxTime = newInteraction.type === 'PLANT' ? 4.0 : 7.0;
+            if (newInteraction.progress >= maxTime) {
+                // Determine action name based on type
+                const action = newInteraction.type === 'PLANT' ? 'PLANT_COMPLETE' : 'DEFUSE_COMPLETE';
+
+                // Only send once (reset interaction)
+                stompClient?.publish({
+                    destination: `/app/bomb/${room.code}`,
+                    body: JSON.stringify({ action: action, playerId: player.id }),
+                    headers: { 'content-type': 'application/json' }
+                });
+                setInteraction(null);
+                // Force key release logic to prevent multi-trigger
+                keys.current['KeyE'] = false;
+            } else {
+                setInteraction(newInteraction);
+            }
+        } else {
+            if (interaction) setInteraction(null);
+        }
+    });
+
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
             if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
@@ -512,6 +740,46 @@ function PlayerControls({ isThirdPerson, toggleView }: { isThirdPerson: boolean,
                 e.preventDefault();
                 toggleView();
             }
+            // Slot Selection
+            if (e.key === '1' || e.key === '2' || e.key === '3') {
+                setSelectedSlot('GUN');
+            }
+            if (e.key === '4') {
+                // Only equip if we have it? Visual feedback is better if we can switch even if empty? 
+                // No, typically you can only select what you have.
+                if (player?.hasBomb) {
+                    setSelectedSlot('BOMB');
+                }
+            }
+
+            // Drop Bomb (Q)
+            if (e.code === 'KeyQ') {
+                if (selectedSlot === 'BOMB' && player?.hasBomb) {
+                    stompClient?.publish({
+                        destination: `/app/bomb/${room?.code}`,
+                        body: JSON.stringify({ action: 'DROP', playerId: player.id }),
+                        headers: { 'content-type': 'application/json' }
+                    });
+                    setSelectedSlot('GUN'); // Auto switch back
+                }
+            }
+
+            // Pickup Bomb (F)
+            if (e.code === 'KeyF') {
+                if (room?.bombStatus === 'DROPPED' && player?.team === 'RED') {
+                    stompClient?.publish({
+                        destination: `/app/bomb/${room?.code}`,
+                        body: JSON.stringify({ action: 'PICKUP', playerId: player.id }),
+                        headers: { 'content-type': 'application/json' }
+                    });
+                }
+            }
+
+            // Plant/Defuse Hold Logic (E)
+            if (e.code === 'KeyE') {
+                // Logic moved to useFrame for continuous holding
+            }
+
             keys.current[e.code] = true;
         };
         const handleKeyUp = (e: KeyboardEvent) => keys.current[e.code] = false;
@@ -558,8 +826,11 @@ function PlayerControls({ isThirdPerson, toggleView }: { isThirdPerson: boolean,
             Math.pow(serverPlayer.z - player.z, 2)
         );
 
-        // If server differs significantly (e.g. > 5 units), snap to it
-        if (dist > 5.0) {
+        // If server differs significantly (e.g. > 5 units), snap to it.
+        // During Buy Phase (Round Reset), be strict (snap if > 0.5) to ensure everyone is at base.
+        const threshold = room.isBuyPhase ? 0.5 : 5.0;
+
+        if (dist > threshold) {
             console.log("Teleporting to Server Position", serverPlayer);
             player.x = serverPlayer.x;
             player.y = serverPlayer.y;
@@ -578,17 +849,22 @@ function PlayerControls({ isThirdPerson, toggleView }: { isThirdPerson: boolean,
         if (player.team !== serverPlayer.team) {
             player.team = serverPlayer.team;
         }
+        if (player.hasBomb !== serverPlayer.hasBomb) {
+            player.hasBomb = serverPlayer.hasBomb;
+        }
     }, [room, player]);
 
     useFrame((state, delta) => {
-        if (!player || !room || !isLocked) return;
+        // Allow physics to run even if not locked (so we fall), but ignore inputs.
+        if (!player || !room) return;
 
         // --- Physics Constants ---
         const GRAVITY = 40;
         const JUMP_FORCE = 12;
 
-        const isCrouching = keys.current['ControlLeft'];
-        const isSprinting = keys.current['ShiftLeft'] && !isCrouching;
+        // Only process control inputs if locked
+        const isCrouching = isLocked && keys.current['ControlLeft'];
+        const isSprinting = isLocked && keys.current['ShiftLeft'] && !isCrouching;
 
         const MOVE_SPEED = isCrouching ? 3 : (isSprinting ? 8 : 5);
         const CAMERA_HEIGHT = isCrouching ? 1.0 : 1.45;
@@ -598,26 +874,29 @@ function PlayerControls({ isThirdPerson, toggleView }: { isThirdPerson: boolean,
 
         // --- Movement Input ---
         const direction = new THREE.Vector3();
-        const frontVector = new THREE.Vector3(
-            0,
-            0,
-            Number(keys.current[settings.keybinds.backward] || 0) - Number(keys.current[settings.keybinds.forward] || 0)
-        );
-        const sideVector = new THREE.Vector3(
-            Number(keys.current[settings.keybinds.left] || 0) - Number(keys.current[settings.keybinds.right] || 0),
-            0,
-            0
-        );
 
-        direction
-            .subVectors(frontVector, sideVector)
-            .normalize()
-            .multiplyScalar(MOVE_SPEED * safeDelta)
-            .applyEuler(new THREE.Euler(0, euler.current.y, 0)); // Move relative to raw Yaw input
+        if (isLocked) {
+            const frontVector = new THREE.Vector3(
+                0,
+                0,
+                Number(keys.current[settings.keybinds.backward] || 0) - Number(keys.current[settings.keybinds.forward] || 0)
+            );
+            const sideVector = new THREE.Vector3(
+                Number(keys.current[settings.keybinds.left] || 0) - Number(keys.current[settings.keybinds.right] || 0),
+                0,
+                0
+            );
+
+            direction
+                .subVectors(frontVector, sideVector)
+                .normalize()
+                .multiplyScalar(MOVE_SPEED * safeDelta)
+                .applyEuler(new THREE.Euler(0, euler.current.y, 0)); // Move relative to raw Yaw input
+        }
 
         // --- Apply Gravity ---
         if (isGrounded.current) {
-            if (keys.current['Space']) {
+            if (isLocked && keys.current['Space']) {
                 velocity.current.y = JUMP_FORCE;
                 isGrounded.current = false;
             } else {
@@ -876,7 +1155,7 @@ function PlayerControls({ isThirdPerson, toggleView }: { isThirdPerson: boolean,
             player.rotationY = euler.current.y; // Sync rotation
             stompClient.publish({
                 destination: `/app/move/${room.code}`,
-                body: JSON.stringify(player),
+                body: JSON.stringify({ ...player, holdingBomb: selectedSlot === 'BOMB' }),
                 headers: { 'content-type': 'application/json' }
             });
             lastUpdate.current = now;
@@ -938,7 +1217,37 @@ function PlayerControls({ isThirdPerson, toggleView }: { isThirdPerson: boolean,
                 return obs;
             }
         }
-        return null;
+        for (const obs of OBSTACLES) {
+            // Transform Player Position to Local Space ...
+            // (Existing logic inside loop is mostly unchanged but I can't easily injection into loop start without replacing whole loop)
+            // Easier: Checks regular obstacles first. Then check barriers.
+
+            // ... (I'll replace the return null at the end with the new logic)
+        }
+
+        // Buy Phase Barriers
+        if (room?.isBuyPhase && player?.team) {
+            const isAttacker = player.team === room.attackTeam;
+            // Attackers (South, Z=25) -> Blocked from going North (Z < 15)
+            // Defenders (North, Z=-25) -> Blocked from going South (Z > -15)
+
+            if (isAttacker) {
+                // Wall at Z=22 (South Limit). Player is at Z > 22.
+                if (pos.z - 0.4 < 22) {
+                    return { position: [0, 2, 21], size: [200, 10, 2], type: 'WALL', rotation: [0, 0, 0] };
+                }
+            } else {
+                // Wall at Z=-22 (North Limit). Player is at Z < -22.
+                if (pos.z + 0.4 > -22) {
+                    return { position: [0, 2, -21], size: [200, 10, 2], type: 'WALL', rotation: [0, 0, 0] };
+                }
+            }
+        }
+
+        return null; // Original return null logic comes here check above.
+        // Wait, I need to match the indentation and structure.
+        // I will replace the END of the function.
+
     }
 
     function getObstacleHeightAt(obs: any, x: number, z: number) {
@@ -1081,11 +1390,38 @@ function Base({ team, position }: { team: string, position: [number, number, num
     );
 }
 export default function GameCanvas() {
-    const { room, player, stompClient } = useGameStore();
+    const { room, player, stompClient, interaction } = useGameStore();
     const [paused, setPaused] = useState(false);
     const [isThirdPerson, setIsThirdPerson] = useState(false);
     const [expandedMinimap, setExpandedMinimap] = useState(false);
     const [showDebug, setShowDebug] = useState(false);
+    const [selectedSlot, setSelectedSlot] = useState('GUN'); // 'GUN', 'BOMB'
+
+    // Auto-unequip bomb if lost
+    useEffect(() => {
+        if (!player?.hasBomb && selectedSlot === 'BOMB') {
+            setSelectedSlot('GUN');
+        }
+    }, [player?.hasBomb, selectedSlot]);
+
+    // Timer Logic
+    const [timeLeft, setTimeLeft] = useState(0);
+
+    useEffect(() => {
+        if (!room?.roundEndTime) return;
+        const interval = setInterval(() => {
+            const now = Date.now();
+            const diff = Math.max(0, Math.ceil((room.roundEndTime! - now) / 1000));
+            setTimeLeft(diff);
+        }, 500); // 500ms for smoother updates
+        return () => clearInterval(interval);
+    }, [room?.roundEndTime]);
+
+    const formatTime = (seconds: number) => {
+        const m = Math.floor(seconds / 60);
+        const s = seconds % 60;
+        return `${m}:${s < 10 ? '0' : ''}${s}`;
+    };
 
     const handleResume = () => {
         setPaused(false);
@@ -1189,6 +1525,31 @@ export default function GameCanvas() {
                     )}
                 </div>
 
+                {/* Buy Phase / Round Timer Display */}
+                {room && (
+                    <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-black/70 px-6 py-2 rounded-lg border border-white/20">
+                        {room.isBuyPhase ? (
+                            <div className="text-center">
+                                <span className="block text-sm text-yellow-400 font-bold tracking-widest uppercase mb-1">Buy Time</span>
+                                <span className="text-4xl font-mono text-white font-black">
+                                    {Math.max(0, Math.ceil((room.buyPhaseEndTime! - Date.now()) / 1000))}
+                                </span>
+                            </div>
+                        ) : (
+                            room.roundEndTime && (
+                                <div className="text-4xl font-mono text-white font-black tracking-wider">
+                                    {(() => {
+                                        const left = Math.max(0, Math.ceil((room.roundEndTime - Date.now()) / 1000));
+                                        const m = Math.floor(left / 60);
+                                        const s = left % 60;
+                                        return `${m}:${s.toString().padStart(2, '0')}`;
+                                    })()}
+                                </div>
+                            )
+                        )}
+                    </div>
+                )}
+
                 <div className="bg-black/50 backdrop-blur-md p-4 rounded-xl border border-white/10 text-right">
                     <div className="text-white text-lg">Health</div>
                     <div className="w-48 h-4 bg-gray-700 rounded-full overflow-hidden">
@@ -1200,9 +1561,38 @@ export default function GameCanvas() {
                 </div>
             </div>
 
+
+
             {player?.hasFlag && (
                 <div className="absolute top-20 left-1/2 transform -translate-x-1/2 bg-yellow-500/80 text-black px-6 py-2 rounded-full font-bold animate-pulse z-20 shadow-lg border-2 border-yellow-300">
                     🚩 YOU HAVE THE FLAG! RETURN TO BASE!
+                </div>
+            )}
+
+            {/* Interaction Progress Bar */}
+            {interaction && (
+                <div className="absolute top-1/4 left-1/2 transform -translate-x-1/2 w-64 h-8 bg-black/80 border-2 border-white/50 rounded-lg overflow-hidden z-50">
+                    <div
+                        className={`h-full ${interaction.type === 'PLANT' ? 'bg-yellow-500' : 'bg-blue-500'} transition-all duration-100 ease-linear`}
+                        style={{ width: `${(interaction.progress / (interaction.type === 'PLANT' ? 4.0 : 7.0)) * 100}%` }}
+                    />
+                    <div className="absolute inset-0 flex items-center justify-center text-white font-bold drop-shadow-md">
+                        {interaction.type === 'PLANT' ? 'ARMING C4...' : 'DEFUSING...'}
+                    </div>
+                </div>
+            )}
+
+            {/* Bomb Planted Notification */}
+            {room?.bombStatus === 'PLANTED' && (
+                <div className="absolute top-10 left-1/2 transform -translate-x-1/2 flex flex-col items-center z-40">
+                    <div className="bg-red-600/90 text-white px-8 py-3 rounded-xl font-black text-2xl animate-pulse shadow-lg border-2 border-red-400">
+                        ⚠️ C4 PLANTED ⚠️
+                    </div>
+                    {/* Timer Countdown (Visual Estimate since server controls real timer) */}
+                    {/* We could sync this if we sent timestamp, for now just show warning */}
+                    <div className="text-red-500 font-mono text-xl mt-2 font-bold drop-shadow-md bg-black/50 px-2 rounded">
+                        EXPLOSION IMMINENT
+                    </div>
                 </div>
             )}
 
@@ -1232,6 +1622,8 @@ export default function GameCanvas() {
                 <Stars radius={100} depth={50} count={5000} factor={4} saturation={0} fade speed={1} />
                 <Suspense fallback={null}>
                     <Map />
+                    <BuyPhaseBarriers />
+                    <DroppedBomb />
                 </Suspense>
 
                 {
@@ -1247,11 +1639,17 @@ export default function GameCanvas() {
                 }
                 {
                     room && Object.values(room.players).map((p: any) => (
-                        (p.id !== player?.id || isThirdPerson) && <PlayerModel key={p.id} player={p.id === player?.id ? player : p} isLocal={p.id === player?.id} />
+                        (p.id !== player?.id || isThirdPerson) &&
+                        <PlayerModel
+                            key={p.id}
+                            player={p.id === player?.id ? player : p}
+                            isLocal={p.id === player?.id}
+                            holdingBomb={p.id === player?.id ? (selectedSlot === 'BOMB') : p.holdingBomb}
+                        />
                     ))
                 }
 
-                {!paused && <PlayerControls isThirdPerson={isThirdPerson} toggleView={() => setIsThirdPerson(prev => !prev)} />}
+                <PlayerControls isThirdPerson={isThirdPerson} toggleView={() => setIsThirdPerson(prev => !prev)} selectedSlot={selectedSlot} setSelectedSlot={setSelectedSlot} />
                 <SoftShadows />
                 <Tracers />
             </Canvas>
@@ -1343,28 +1741,93 @@ function Minimap({ expanded }: { expanded: boolean }) {
             {OBSTACLES.map((obs, i) => {
                 const w = obs.size[0] * SCALE;
                 const h = obs.size[2] * SCALE;
-                const pos = worldToMinimap(obs.position[0], obs.position[2]);
+                const { left, top } = worldToMinimap(obs.position[0], obs.position[2]);
+
+                // Rotated logic is complex for simple div 2d, usually just box approximations or advanced canvas.
+                // For walls, we just show blocks.
+                // If rotated 90deg, swap w/h logic is handled by THREE usually but here we need custom.
+                // simplified:
+                const isRotated = obs.rotation && obs.rotation[1] !== 0;
+                const finalW = isRotated ? h : w;
+                const finalH = isRotated ? w : h;
 
                 return (
-                    <div
-                        key={i}
-                        className="absolute bg-gray-500/50"
+                    <div key={i}
+                        className="absolute bg-gray-500"
                         style={{
-                            left: pos.left - w / 2,
-                            top: pos.top - h / 2,
-                            width: w,
-                            height: h,
-                            transform: obs.rotation ? `rotate(${-obs.rotation[1]}rad)` : 'none'
+                            left: left - finalW / 2,
+                            top: top - finalH / 2,
+                            width: finalW,
+                            height: finalH,
                         }}
                     />
                 );
             })}
 
+            {/* Buy Phase Barriers on Minimap */}
+            {room.isBuyPhase && (
+                <>
+                    {/* South Barrier (Z=22) */}
+                    <div className="absolute"
+                        style={{
+                            left: worldToMinimap(0, 22).left - (60 * SCALE) / 2,
+                            top: worldToMinimap(0, 22).top - (2 * SCALE) / 2,
+                            width: 60 * SCALE,
+                            height: 2 * SCALE,
+                            background: 'repeating-linear-gradient(45deg, rgba(0,255,255,0.5), rgba(0,255,255,0.5) 2px, transparent 2px, transparent 4px)',
+                            border: '1px solid cyan'
+                        }}
+                    />
+                    {/* North Barrier (Z=-22) */}
+                    <div className="absolute"
+                        style={{
+                            left: worldToMinimap(0, -22).left - (60 * SCALE) / 2,
+                            top: worldToMinimap(0, -22).top - (2 * SCALE) / 2,
+                            width: 60 * SCALE,
+                            height: 2 * SCALE,
+                            background: 'repeating-linear-gradient(45deg, rgba(0,255,255,0.5), rgba(0,255,255,0.5) 2px, transparent 2px, transparent 4px)',
+                            border: '1px solid cyan'
+                        }}
+                    />
+                </>
+            )}
+
+            {/* Bomb Zones */}
+            {BOMB_ZONES.map((zone, i) => {
+                const w = (zone.maxX - zone.minX) * SCALE;
+                const h = (zone.maxZ - zone.minZ) * SCALE;
+                const centerX = (zone.minX + zone.maxX) / 2;
+                const centerZ = (zone.minZ + zone.maxZ) / 2;
+                const { left, top } = worldToMinimap(centerX, centerZ);
+
+                return (
+                    <div key={`zone-${i}`}
+                        className="absolute bg-yellow-500/30 border border-yellow-500/50 flex items-center justify-center text-[10px] text-yellow-300 font-bold"
+                        style={{
+                            left: left - w / 2,
+                            top: top - h / 2,
+                            width: w,
+                            height: h,
+                        }}
+                    >
+                        {zone.name}
+                    </div>
+                );
+            })}
+
+
             {/* Players */}
             {Object.values(room.players).map((p: any) => {
                 const isMe = p.id === player.id;
-                const isTeammate = p.team === player.team;
-                const color = isMe ? 'bg-green-500' : (isTeammate ? 'bg-blue-500' : 'bg-red-500');
+                const isTeammate = room.gameMode !== 'FFA' && p.team === player.team;
+
+                // Hide enemies (unless FFA and it's me)
+                if (!isMe && !isTeammate) return null;
+
+                const color = isMe ? 'bg-green-500' : (isTeammate ? 'bg-blue-500' : 'bg-red-500'); // Teammate color logic might need fix if teams swap visually, but usually blue=ally red=enemy is standard.
+                // Actually, let's keep simple: Teammates always Blue/Green? Or keep Team Colors?
+                // User said "show only teammates". Let's keep original colors but filter visibility.
+
                 const pos = worldToMinimap(p.x, p.z);
                 const size = expanded ? 'w-5 h-5' : 'w-3 h-3';
 

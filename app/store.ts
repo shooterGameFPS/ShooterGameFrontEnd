@@ -10,6 +10,8 @@ interface Player {
   health: number;
   team: string;
   hasFlag: boolean;
+  hasBomb: boolean;
+  holdingBomb: boolean;
   kills: number;
   deaths: number;
   assists: number;
@@ -37,6 +39,11 @@ interface Room {
   teamScores: Record<string, number>;
   redFlagCarrierId: string | null;
   blueFlagCarrierId: string | null;
+  bombStatus: string;
+  bombCarrierId: string | null;
+  bombX: number;
+  bombY: number;
+  bombZ: number;
   hostId: string;
   name: string;
   private: boolean;
@@ -44,6 +51,10 @@ interface Room {
   manualTeamSelection: boolean;
   balancedTeams: boolean;
   winner?: string;
+  roundEndTime?: number;
+  attackTeam: string;
+  isBuyPhase?: boolean;
+  buyPhaseEndTime?: number;
 }
 
 interface GameState {
@@ -52,6 +63,7 @@ interface GameState {
   socket: any | null;
   stompClient: any | null;
   settings: Settings;
+  interaction: { type: 'PLANT' | 'DEFUSE', progress: number } | null;
   roomSubscription: any | null;
   connected: boolean;
   setPlayer: (player: Player | null) => void;
@@ -60,6 +72,7 @@ interface GameState {
   setConnected: (connected: boolean) => void;
   setSettings: (settings: Settings) => void;
   setRoomSubscription: (sub: any | null) => void;
+  setInteraction: (interaction: { type: 'PLANT' | 'DEFUSE', progress: number } | null) => void;
 }
 
 export const useGameStore = create<GameState>((set) => ({
@@ -79,10 +92,12 @@ export const useGameStore = create<GameState>((set) => ({
       right: 'KeyD',
     },
   },
+  interaction: null,
   setPlayer: (player) => set({ player }),
   setRoom: (room) => set({ room }),
   setSocket: (socket, stompClient) => set({ socket, stompClient }),
   setConnected: (connected) => set({ connected }),
   setSettings: (settings) => set({ settings }),
   setRoomSubscription: (roomSubscription) => set({ roomSubscription }),
+  setInteraction: (interaction) => set({ interaction }),
 }));
