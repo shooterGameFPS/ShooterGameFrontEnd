@@ -999,6 +999,10 @@ function PlayerControls({ isThirdPerson, toggleView, selectedSlot, setSelectedSl
             velocity.current.set(0, 0, 0);
         }
 
+        // --- Collision Resolution (Push Out) ---
+        // This ensures that even if we spawned inside or glitched in, we get pushed out.
+        resolveCollision(newPos);
+
         // --- Enforce Map Boundaries (Client Side) - FINAL CHECK ---
         // Moved to end to ensure no movement pushes us out
         newPos.x = Math.max(-29, Math.min(29, newPos.x));
@@ -1248,6 +1252,90 @@ function PlayerControls({ isThirdPerson, toggleView, selectedSlot, setSelectedSl
         // Wait, I need to match the indentation and structure.
         // I will replace the END of the function.
 
+    }
+
+    function resolveCollision(pos: THREE.Vector3) {
+        const PLAYER_HEIGHT = 2.0;
+
+        for (const obs of OBSTACLES) {
+            // Transform Player Position to Local Space of the Obstacle
+            let localPos = pos.clone().sub(new THREE.Vector3(obs.position[0], obs.position[1], obs.position[2]));
+
+            let inverseRotation = new THREE.Euler(0, 0, 0);
+            if (obs.rotation) {
+                inverseRotation = new THREE.Euler(-obs.rotation[0], -obs.rotation[1], -obs.rotation[2]);
+                localPos.applyEuler(inverseRotation);
+            }
+
+            const halfSize = [obs.size[0] / 2, obs.size[1] / 2, obs.size[2] / 2];
+
+            // 1. Check if we are "On Top" (Feet above top surface)
+            if (localPos.y >= halfSize[1] - 0.05) continue;
+
+            // 2. Calculate Player Body AABB in Local Space
+            const localUp = new THREE.Vector3(0, 1, 0);
+            if (obs.rotation) {
+                localUp.applyEuler(inverseRotation);
+            }
+            localUp.multiplyScalar(PLAYER_HEIGHT);
+
+            const localHead = localPos.clone().add(localUp);
+
+            // Build Player AABB (Min/Max)
+            const min = new THREE.Vector3(
+                Math.min(localPos.x, localHead.x) - PLAYER_RADIUS,
+                Math.min(localPos.y, localHead.y),
+                Math.min(localPos.z, localHead.z) - PLAYER_RADIUS
+            );
+            const max = new THREE.Vector3(
+                Math.max(localPos.x, localHead.x) + PLAYER_RADIUS,
+                Math.max(localPos.y, localHead.y),
+                Math.max(localPos.z, localHead.z) + PLAYER_RADIUS
+            );
+
+            // 3. Check AABB Overlap
+            if (max.x > -halfSize[0] && min.x < halfSize[0] &&
+                max.y > -halfSize[1] && min.y < halfSize[1] &&
+                max.z > -halfSize[2] && min.z < halfSize[2]) {
+
+                // Calculate Penetration Depth
+                const penX1 = max.x - (-halfSize[0]);
+                const penX2 = halfSize[0] - min.x;
+                const penY1 = max.y - (-halfSize[1]);
+                const penY2 = halfSize[1] - min.y;
+                const penZ1 = max.z - (-halfSize[2]);
+                const penZ2 = halfSize[2] - min.z;
+
+                const minPenX = Math.min(penX1, penX2);
+                const minPenY = Math.min(penY1, penY2);
+                const minPenZ = Math.min(penZ1, penZ2);
+
+                // Determine smallest penetration axis (easiest way out)
+                let correction = new THREE.Vector3();
+
+                // Bias towards horizontal push-out unless Y is significantly smaller
+                // because we usually don't want to pop up/down through walls unless we are really shallow.
+                if (minPenY < minPenX && minPenY < minPenZ && minPenY < 0.5) {
+                    // Vertical resolution (e.g. pop up)
+                    correction.y = (penY1 < penY2) ? -minPenY : minPenY;
+                } else if (minPenX < minPenZ) {
+                     // X resolution
+                    correction.x = (penX1 < penX2) ? -minPenX : minPenX;
+                } else {
+                    // Z resolution
+                    correction.z = (penZ1 < penZ2) ? -minPenZ : minPenZ;
+                }
+                
+                // Transform correction back to World Space
+                if (obs.rotation) {
+                     const obsRot = new THREE.Euler(obs.rotation[0], obs.rotation[1], obs.rotation[2]);
+                     correction.applyEuler(obsRot);
+                }
+                
+                // Apply Correction
+                pos.add(correction);
+            }
+        }
     }
 
     function getObstacleHeightAt(obs: any, x: number, z: number) {
