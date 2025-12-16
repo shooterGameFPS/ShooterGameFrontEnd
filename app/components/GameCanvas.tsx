@@ -8,6 +8,141 @@ import Scoreboard from './Scoreboard';
 import * as THREE from 'three';
 import { TextureLoader } from 'three';
 import { useLoader } from '@react-three/fiber';
+import { WeaponModel } from './WeaponModel';
+
+// --- Interfaces ---
+interface Weapon {
+    name: string;
+    price: number;
+    slot: number; // 1, 2, 3
+    team: 'T' | 'CT' | 'BOTH';
+}
+
+const WEAPONS: Weapon[] = [
+    { name: 'AK47', price: 2700, slot: 1, team: 'T' },
+    { name: 'M4A1S', price: 2900, slot: 1, team: 'CT' },
+    { name: 'AWP', price: 4750, slot: 1, team: 'BOTH' },
+    { name: 'UMP45', price: 1200, slot: 1, team: 'BOTH' },
+    { name: 'NOVA', price: 1050, slot: 1, team: 'BOTH' },
+    { name: 'GLOCK', price: 200, slot: 2, team: 'T' },
+    { name: 'USP', price: 200, slot: 2, team: 'CT' },
+];
+
+function getWeaponPath(weaponName: string): string {
+    const map: { [key: string]: string } = {
+        'AK47': '/models/weapons/ak47.glb',
+        'M4A1S': '/models/weapons/m4a1s.glb',
+        'AWP': '/models/weapons/awp.glb',
+        'UMP45': '/models/weapons/ump45.glb',
+        'NOVA': '/models/weapons/nova.glb',
+        'GLOCK': '/models/weapons/glock.glb',
+        'USP': '/models/weapons/glock.glb', // Fallback or separate
+        'KNIFE': '/models/weapons/knife.glb'
+    };
+    return map[weaponName] || '';
+}
+
+function ViewModel({ player }: { player: any }) {
+    const { camera } = useThree();
+    const group = useRef<THREE.Group>(null);
+    const { room } = useGameStore();
+
+    useFrame((state) => {
+        if (group.current) {
+            // Attach to camera
+            group.current.position.copy(camera.position);
+            group.current.quaternion.copy(camera.quaternion);
+            
+            // Sway logic
+            // ...
+        }
+    });
+
+    const activeChoice = player.activeSlot === 1 ? player.inventory?.[1] :
+                         player.activeSlot === 2 ? player.inventory?.[2] :
+                         player.activeSlot === 3 ? player.inventory?.[3] : null; // How is inventory stored?
+                         
+    // Re-check Player Inventory structure in Java vs JS
+    // In Java: Map<Integer, WeaponType>. In JS (from Websocket): object { 1: "AK47", ... } or similar?
+    // The player object in GameCanvas isn't strictly typed here, but let's assume inventory is keyed by slot.
+    
+    // Actually, looking at Player.java, inventory is a Map<Integer, WeaponType>.
+    // JSON serialization usually makes it an object: { "1": "AK47", "2": "GLOCK" } or { "1": {name: "AK47", ...} }
+    // Let's assume it's an object where keys are slots and values are Weapon objects or strings (Enum name?).
+    // In Java it's `Map<Integer, WeaponType>`. WeaponType is an Enum.
+    // Default Jackson serialization of Enum is the name string. So { "1": "AK47" }.
+    
+    const weaponName = player.inventory?.[player.activeSlot]; 
+    // Need to handle if inventory is missing or structure is different.
+    
+    const path = getWeaponPath(weaponName || 'KNIFE'); // Default to knife?
+
+    if(!weaponName && player.activeSlot === 3) return <WeaponModel weaponPath={getWeaponPath('KNIFE')} position={[0.2, -0.3, -0.4]} scale={0.5} rotation={[0, Math.PI, 0]} />;
+
+    // Adjust position based on weapon type?
+    let pos: [number, number, number] = [0.15, -0.25, -0.3];
+    let scale = 0.5;
+
+    if (weaponName === 'KNIFE') {
+        pos = [0.2, -0.2, -0.3];
+        scale = 0.4;
+    }
+
+    return (
+        <group ref={group}>
+            {/* Render Viewmodel weapon */}
+             <WeaponModel 
+                weaponPath={path} 
+                position={pos} 
+                rotation={[0, Math.PI, 0]} // Face forward
+                scale={scale} 
+             />
+        </group>
+    );
+}
+
+function BuyMenu({ isOpen, player, onClose, onBuy }: { isOpen: boolean, player: any, onClose: () => void, onBuy: (w: Weapon) => void }) {
+    if (!isOpen || !player) return null;
+
+    const availableWeapons = WEAPONS.filter(w => w.team === 'BOTH' || w.team === player.team);
+
+    return (
+        <div style={{
+            position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
+            background: 'rgba(0,0,0,0.9)', padding: '20px', borderRadius: '10px',
+            color: 'white', zIndex: 1000, minWidth: '400px',
+            border: '2px solid #fbbf24'
+        }}>
+            <h2 style={{ borderBottom: '1px solid #555', paddingBottom: '10px', marginBottom: '10px' }}>
+                BUY MENU <span style={{ float: 'right', color: '#10b981' }}>${player.money}</span>
+            </h2>
+            
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                {availableWeapons.map(w => (
+                    <button key={w.name}
+                        onClick={() => onBuy(w)}
+                        disabled={player.money < w.price}
+                        style={{
+                            padding: '10px', background: '#374151', border: 'none', borderRadius: '5px',
+                            color: player.money < w.price ? '#6b7280' : 'white',
+                            cursor: player.money < w.price ? 'not-allowed' : 'pointer',
+                            display: 'flex', justifyContent: 'space-between'
+                        }}>
+                        <span>{w.name}</span>
+                        <span>${w.price}</span>
+                    </button>
+                ))}
+            </div>
+
+            <div style={{ marginTop: '20px', textAlign: 'right' }}>
+                <button onClick={onClose} style={{
+                    padding: '8px 16px', background: '#ef4444', color: 'white',
+                    border: 'none', borderRadius: '5px', cursor: 'pointer'
+                }}>Close (B)</button>
+            </div>
+        </div>
+    );
+}
 
 function BombModel({ position, rotation, onBack = false, scale }: { position?: [number, number, number], rotation?: [number, number, number], onBack?: boolean, scale?: number }) {
     // C4 Style Bomb
@@ -57,6 +192,7 @@ function PlayerModel({ player, isLocal, holdingBomb }: { player: any, isLocal: b
     const group = useRef<THREE.Group>(null);
     const leftArm = useRef<THREE.Mesh>(null);
     const rightArm = useRef<THREE.Mesh>(null);
+    const weaponModel = useRef<THREE.Mesh>(null); // To visualize held weapon
     const leftLeg = useRef<THREE.Mesh>(null);
     const rightLeg = useRef<THREE.Mesh>(null);
     const head = useRef<THREE.Group>(null);
@@ -191,12 +327,13 @@ function PlayerModel({ player, isLocal, holdingBomb }: { player: any, isLocal: b
 
         // Override for Bomb Holding
         if (holdingBomb) {
-            tRightArmRotX = -1.2; // Hold arm up (approx 90 degrees)
-            if (rightArmGroup.current) {
-                // rightArmGroup.current.position.z = 0.3; // slightly forward 
-                // actually tArmGroupZ is used for interpolation, lets override that if we want smooth transition
-                // but tRightArmRotX is what we want to target mainly.
-            }
+            tRightArmRotX = -1.2; 
+        } else {
+             // Weapon Visual Logic
+             if (player.activeSlot === 1) { // Primary
+                 // Two-handed hold logic could go here
+                 // tLeftArmRotX = -0.5;
+             }
         }
 
         // Apply Lerp
@@ -299,6 +436,19 @@ function PlayerModel({ player, isLocal, holdingBomb }: { player: any, isLocal: b
                     <boxGeometry args={[0.2, 0.6, 0.2]} />
                     <meshStandardMaterial color={darkColor} roughness={0.5} metalness={0.5} />
                 </mesh>
+
+                {/* Weapon Visual */}
+                {!holdingBomb && player.activeSlot !== undefined && (
+                <mesh ref={weaponModel} position={[0, -0.6, 0.3]} rotation={[1.5, 0, 0]} castShadow>
+                         {/* World Model (Third Person) */}
+                         <WeaponModel 
+                            weaponPath={getWeaponPath(player.inventory?.[player.activeSlot])} 
+                            scale={0.4} 
+                            position={[0, 0, 0]} 
+                            rotation={[-1.5, 0, 0]} // Counteract parent rotation 
+                         />
+                    </mesh>
+                )}
 
                 {/* Bomb in Hand */}
                 {holdingBomb && (
@@ -663,6 +813,7 @@ function PlayerControls({ isThirdPerson, toggleView, selectedSlot, setSelectedSl
     const keys = useRef<{ [key: string]: boolean }>({});
     const lastUpdate = useRef(0);
     const [isLocked, setIsLocked] = useState<boolean>(false);
+    const [isBuyOpen, setIsBuyOpen] = useState(false);
     const euler = useRef(new THREE.Euler(0, 0, 0, 'YXZ'));
 
     // Physics State
@@ -740,10 +891,33 @@ function PlayerControls({ isThirdPerson, toggleView, selectedSlot, setSelectedSl
                 e.preventDefault();
                 toggleView();
             }
-            // Slot Selection
-            if (e.key === '1' || e.key === '2' || e.key === '3') {
-                setSelectedSlot('GUN');
+            
+            // Buy Menu (B)
+            if (e.code === 'KeyB') {
+                if (room?.isBuyPhase) {
+                    setIsBuyOpen(prev => {
+                        const newState = !prev;
+                        if (newState) {
+                            document.exitPointerLock(); // Free cursor
+                        } else {
+                            // document.body.requestPointerLock(); // Optional: Re-lock
+                        }
+                        return newState;
+                    });
+                }
             }
+
+            // Slot Selection (1, 2, 3)
+            if (['1', '2', '3'].includes(e.key)) {
+                // Send switch request
+                const slot = parseInt(e.key);
+                stompClient?.publish({
+                    destination: `/app/switch/${room?.code}`,
+                    body: JSON.stringify({ playerId: player?.id, slot: slot }),
+                    headers: { 'content-type': 'application/json' }
+                });
+            }
+            
             if (e.key === '4') {
                 // Only equip if we have it? Visual feedback is better if we can switch even if empty? 
                 // No, typically you can only select what you have.
@@ -1484,6 +1658,7 @@ export default function GameCanvas() {
     const [expandedMinimap, setExpandedMinimap] = useState(false);
     const [showDebug, setShowDebug] = useState(false);
     const [selectedSlot, setSelectedSlot] = useState('GUN'); // 'GUN', 'BOMB'
+    const [isBuyOpen, setIsBuyOpen] = useState(false);
 
     // Auto-unequip bomb if lost
     useEffect(() => {
@@ -1543,6 +1718,21 @@ export default function GameCanvas() {
             if (e.code === 'KeyM') {
                 setExpandedMinimap(true);
             }
+            if (e.code === 'KeyB') {
+                const currentRoom = useGameStore.getState().room;
+                if (currentRoom?.isBuyPhase) {
+                    setIsBuyOpen(prev => {
+                        const newState = !prev;
+                        if (newState) {
+                            document.exitPointerLock();
+                        } else {
+                            const canvas = document.querySelector('canvas');
+                            canvas?.requestPointerLock();
+                        }
+                        return newState;
+                    });
+                }
+            }
             if (e.code === 'F3') {
                 e.preventDefault();
                 setShowDebug(prev => !prev);
@@ -1587,6 +1777,20 @@ export default function GameCanvas() {
 
     return (
         <div id="game-canvas" className="w-full h-full">
+            {isBuyOpen && player && (
+                 <BuyMenu
+                     isOpen={isBuyOpen}
+                     player={player}
+                     onClose={() => { setIsBuyOpen(false); document.body.requestPointerLock(); }}
+                     onBuy={(w) => {
+                         stompClient?.publish({
+                             destination: `/app/buy/${room?.code}`,
+                             body: JSON.stringify({ playerId: player.id, itemName: w.name }),
+                             headers: { 'content-type': 'application/json' }
+                         });
+                     }}
+                 />
+            )}
             {paused && <PauseMenu onResume={handleResume} />}
 
             {/* Winner Overlay */}
@@ -1738,6 +1942,7 @@ export default function GameCanvas() {
                 }
 
                 <PlayerControls isThirdPerson={isThirdPerson} toggleView={() => setIsThirdPerson(prev => !prev)} selectedSlot={selectedSlot} setSelectedSlot={setSelectedSlot} />
+                {!isThirdPerson && player && <ViewModel player={player} />}
                 <SoftShadows />
                 <Tracers />
             </Canvas>
