@@ -1,36 +1,56 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Outpost — web client
 
-## Getting Started
+Next.js 16 + React Three Fiber client for **Outpost**, a multiplayer browser FPS with
+**Search & Destroy**, **Team Deathmatch**, **Capture the Flag** and **Deathmatch**. It needs the
+game server from [`shootergame`](https://github.com/shooterGameFPS/shootergame).
 
-First, run the development server:
+## Running
+
+```bash
+npm install
+```
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000. The client connects to the game server on port 8080 of the same host
+(so LAN play works out of the box). Set `NEXT_PUBLIC_SERVER_URL` to point elsewhere, e.g.
+`NEXT_PUBLIC_SERVER_URL=https://game.example.com`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Create a room, add bots with **+ Bot**, pick a mode and press **Start match**.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Controls
 
-## Learn More
+| Action | Default |
+| --- | --- |
+| Move / jump / crouch / sprint | W A S D · Space · Left Ctrl · Left Shift |
+| Shoot / scope (AWP) | Left / right mouse |
+| Weapons | 1 2 3, mouse wheel, Q for last weapon |
+| Reload | R |
+| Plant / defuse (hold) | E |
+| Drop bomb | G |
+| Buy menu / loadout | B |
+| Scoreboard / big map | Tab / M |
+| Chat all / team | Y / U |
+| Third person / debug | F5 / F3 |
+| Menu | Esc |
 
-To learn more about Next.js, take a look at the following resources:
+Movement keys can be rebound in **Settings**, together with sensitivity, FOV, volume and
+crosshair colour (saved in local storage).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Architecture
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```
+app/lib/            types, net (STOMP connection), events (server event dispatch), store (zustand),
+                    physics (client collision vs. server map), weapons (spread), audio (synthesized WebAudio)
+app/components/menu ConnectScreen, RoomBrowser, RoomLobby, SettingsPanel
+app/components/game GameView (Canvas), World, Players + PlayerModel, LocalPlayer (input/physics/shooting),
+                    ViewModel (separate first-person pass), GunMesh, Objectives, Effects
+app/components/hud  TopBar, StatusBar, Crosshair, KillFeed, CenterInfo, Minimap, Scoreboard, BuyMenu,
+                    ChatBox, PauseMenu, MatchEnd, DamageIndicator
+```
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The map, weapon stats and rule timings come from the server's `/api/config`, so geometry and
+balance live in one place. Movement is predicted locally and corrected by the server; hits are
+resolved on the server from the aim directions the client sends.

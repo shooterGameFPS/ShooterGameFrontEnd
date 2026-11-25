@@ -5,6 +5,12 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  {
+    // three.js objects (renderer, cameras, buffers) are mutated inside useFrame by design;
+    // the React Compiler immutability rule cannot tell them apart from React state.
+    files: ["app/components/game/**/*.tsx"],
+    rules: { "react-hooks/immutability": "off" },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:
