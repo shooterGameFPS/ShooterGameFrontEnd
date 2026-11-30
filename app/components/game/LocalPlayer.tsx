@@ -364,10 +364,10 @@ export default function LocalPlayer({ map }: { map: GameMap }) {
         const pivot = tmp.eye.set(p.x, eyeY, p.z);
         tmp.forward.set(...direction(local.yaw, local.pitch));
         tmp.right.set(Math.cos(local.yaw), 0, -Math.sin(local.yaw));
-        const back = 3;
-        const dirX = -tmp.forward.x * back + tmp.right.x * 0.6;
+        const back = 3.4;
+        const dirX = -tmp.forward.x * back + tmp.right.x * 0.75;
         const dirY = -tmp.forward.y * back + 0.3;
-        const dirZ = -tmp.forward.z * back + tmp.right.z * 0.6;
+        const dirZ = -tmp.forward.z * back + tmp.right.z * 0.75;
         const dl = Math.hypot(dirX, dirY, dirZ);
         const hit = raycastWorld(map, pivot.x, pivot.y, pivot.z, dirX / dl, dirY / dl, dirZ / dl, dl);
         const dist = Math.max(0.4, hit - 0.25);

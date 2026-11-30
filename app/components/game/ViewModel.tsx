@@ -118,7 +118,7 @@ function GunRig() {
     const sprint = local.sprinting ? 1 : 0;
 
     const hip = isKnife ? new THREE.Vector3(0.17, -0.17, -0.28)
-      : twoHanded ? new THREE.Vector3(0.155, -0.175, -0.2) : new THREE.Vector3(0.13, -0.14, -0.34);
+      : twoHanded ? new THREE.Vector3(0.155, -0.175, -0.2) : new THREE.Vector3(0.16, -0.17, -0.44);
     const adsDist = weapon === 'AK47' ? 0.3 : twoHanded ? 0.13 : 0.36;
     const aim = new THREE.Vector3(0, -spec.sightHeight, -adsDist - spec.sightBack);
     const base = hip.lerp(aim, ads);

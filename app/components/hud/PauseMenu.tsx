@@ -23,7 +23,7 @@ export default function PauseMenu() {
   const controls: [string, string][] = [
     ['Move', `${keyLabel(kb.forward)} ${keyLabel(kb.left)} ${keyLabel(kb.backward)} ${keyLabel(kb.right)}`],
     ['Jump / crouch / sprint', `${keyLabel(kb.jump)} / ${keyLabel(kb.crouch)} / ${keyLabel(kb.sprint)}`],
-    ['Shoot / scope', 'Left / right mouse'],
+    ['Shoot / aim (hold)', 'Left / right mouse'],
     ['Weapons', '1 2 3 · wheel · Q last'],
     ['Reload', keyLabel(kb.reload)],
     ['Plant / defuse (hold)', keyLabel(kb.interact)],
