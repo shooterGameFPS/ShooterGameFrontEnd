@@ -360,7 +360,18 @@ export default function LocalPlayer({ map }: { map: GameMap }) {
     const cam = camera as THREE.PerspectiveCamera;
     if (me.alive) {
       tmp.euler.set(local.pitch + local.punchPitch, local.yaw + local.punchYaw, 0, 'YXZ');
-      if (ui.thirdPerson) {
+      if (ui.cameraMode === 'front') {
+        // Facing the character, orbiting with the aim so animations can be inspected.
+        const pivot = tmp.eye.set(p.x, p.y + 1.15 - local.crouchBlend * 0.3, p.z);
+        tmp.forward.set(...direction(local.yaw, -local.pitch * 0.5));
+        const dist0 = 2.8;
+        const fx = tmp.forward.x, fy = tmp.forward.y + 0.12, fz = tmp.forward.z;
+        const fl = Math.hypot(fx, fy, fz);
+        const hit = raycastWorld(map, pivot.x, pivot.y, pivot.z, fx / fl, fy / fl, fz / fl, dist0);
+        const dist = Math.max(0.6, hit - 0.25);
+        camera.position.set(pivot.x + (fx / fl) * dist, pivot.y + (fy / fl) * dist, pivot.z + (fz / fl) * dist);
+        camera.lookAt(pivot);
+      } else if (ui.cameraMode === 'third') {
         const pivot = tmp.eye.set(p.x, eyeY, p.z);
         tmp.forward.set(...direction(local.yaw, local.pitch));
         tmp.right.set(Math.cos(local.yaw), 0, -Math.sin(local.yaw));
@@ -375,7 +386,7 @@ export default function LocalPlayer({ map }: { map: GameMap }) {
       } else {
         camera.position.set(p.x, eyeY, p.z);
       }
-      camera.quaternion.setFromEuler(tmp.euler);
+      if (ui.cameraMode !== 'front') camera.quaternion.setFromEuler(tmp.euler);
     } else {
       deathCamera(camera, room, me, map, dt, tmp);
     }

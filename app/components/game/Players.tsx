@@ -9,7 +9,7 @@ import { local } from '../../lib/local';
 import { playerIndex, useGame } from '../../lib/store';
 import type { Team } from '../../lib/types';
 import Soldier, { type SoldierState } from './Soldier';
-import type { CharacterSkin } from './rigCharacter';
+import { skinFor } from '../../lib/skins';
 
 /** Smoothed positions of every rendered player, shared with the minimap and local raycasts. */
 export const rendered = new Map<string, { x: number; y: number; z: number; yaw: number; crouching: boolean; alive: boolean }>();
@@ -28,15 +28,11 @@ function Avatar({ id, isLocal }: { id: string; isLocal: boolean }) {
   });
   const myTeam = useGame(s => s.me?.team ?? 'NONE');
   const teamMode = useGame(s => s.room?.mode !== 'DM');
-  const skin = useGame(s => {
-    const room = s.room;
-    const p = room?.players.find(x => x.id === id);
-    if (!room || !p || room.mode === 'DM' || p.team === 'NONE') return 'neutro' as CharacterSkin;
-    if (room.mode === 'SD') return (p.team === room.attackingTeam ? 'atacante' : 'defensor') as CharacterSkin;
-    return (p.team === 'RED' ? 'atacante' : 'defensor') as CharacterSkin;
-  });
+  const skin = useGame(s => skinFor(s.room, s.room?.players.find(x => x.id === id)));
+
   const group = useRef<THREE.Group>(null);
-  const model = useRef<SoldierState>({ anim: 'IDLE', crouching: false, pitch: 0, speed: 0, spawnProtected: false });
+  const model = useRef<SoldierState>({ anim: 'IDLE', crouching: false, pitch: 0, speed: 0, spawnProtected: false, velX: 0, velZ: 0, yaw: 0 });
+  const vel = useRef({ x: 0, z: 0, px: NaN, pz: NaN });
   const step = useRef({ acc: 0, x: 0, z: 0 });
   const camPos = useRef(new THREE.Vector3());
 
@@ -69,7 +65,24 @@ function Avatar({ id, isLocal }: { id: string; isLocal: boolean }) {
     model.current.crouching = isLocal ? local.crouching : p.crouching;
     model.current.pitch = isLocal ? local.pitch : p.pitch;
     model.current.spawnProtected = p.spawnProtected;
-    model.current.speed = isLocal ? local.speed : 0;
+    // Smoothed velocity from the rendered motion (works for remote players and bots too).
+    const v = vel.current;
+    if (Number.isFinite(v.px) && dt > 0) {
+      const k2 = 1 - Math.exp(-8 * dt);
+      v.x += ((g.position.x - v.px) / dt - v.x) * k2;
+      v.z += ((g.position.z - v.pz) / dt - v.z) * k2;
+    }
+    v.px = g.position.x;
+    v.pz = g.position.z;
+    if (isLocal) {
+      v.x = local.velocity.x;
+      v.z = local.velocity.z;
+    }
+    if (Math.hypot(v.x, v.z) > 12) v.x = v.z = 0; // teleport/respawn
+    model.current.velX = v.x;
+    model.current.velZ = v.z;
+    model.current.yaw = g.rotation.y;
+    model.current.speed = Math.hypot(v.x, v.z);
 
     rendered.set(id, { x: g.position.x, y: g.position.y, z: g.position.z, yaw: g.rotation.y, crouching: model.current.crouching, alive: p.alive });
 
@@ -109,7 +122,7 @@ function Avatar({ id, isLocal }: { id: string; isLocal: boolean }) {
 export default function Players() {
   const ids = useGame(useShallow(s => s.room?.players.map(p => p.id) ?? []));
   const me = useGame(s => s.playerId);
-  const thirdPerson = useGame(s => s.ui.thirdPerson);
+  const thirdPerson = useGame(s => s.ui.cameraMode !== 'first');
   return (
     <>
       {ids.map(id => (id === me && !thirdPerson ? null : <Avatar key={id} id={id} isLocal={id === me} />))}

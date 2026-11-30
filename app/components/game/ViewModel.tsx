@@ -1,55 +1,24 @@
 'use client';
 
+import { useGLTF } from '@react-three/drei';
 import { createPortal, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { effects } from '../../lib/effects';
 import { local } from '../../lib/local';
 import { useGame, weaponDef } from '../../lib/store';
 import { buildGun, gunMaterials, isTwoHanded } from './guns';
 import { flashTexture } from './sprites';
+import { skinFor } from '../../lib/skins';
+import { riggedArms, SKIN_URLS } from './rigCharacter';
+import { SOLDIER_URL, applyPole, solveArm } from './Soldier';
 import { viewmodel } from './viewmodelScene';
-
-function camoTexture() {
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#4b4f3a';
-  ctx.fillRect(0, 0, size, size);
-  const colors = ['#3a3d2c', '#5d5a43', '#2f3127', '#6b6650'];
-  for (let i = 0; i < 70; i++) {
-    ctx.fillStyle = colors[i % colors.length];
-    ctx.beginPath();
-    ctx.ellipse(Math.random() * size, Math.random() * size, 4 + Math.random() * 14, 3 + Math.random() * 8, Math.random() * 3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-const sleeveMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, metalness: 0 });
-const gloveMat = new THREE.MeshStandardMaterial({ color: '#1c1d1f', roughness: 0.75, metalness: 0.05 });
-const cylinder = new THREE.CylinderGeometry(1, 1, 1, 14);
-const knuckles = new THREE.BoxGeometry(1, 1, 1);
-const UP = new THREE.Vector3(0, 1, 0);
-
-/** Places a cylinder mesh between two points. */
-function limb(mesh: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3, radiusA: number, radiusB: number) {
-  const dir = new THREE.Vector3().subVectors(b, a);
-  const len = dir.length();
-  mesh.position.copy(a).addScaledVector(dir, 0.5);
-  mesh.quaternion.setFromUnitVectors(UP, dir.normalize());
-  mesh.scale.set((radiusA + radiusB) / 2, len, (radiusA + radiusB) / 2);
-}
 
 interface Casing { mesh: THREE.Mesh; vel: THREE.Vector3; spin: THREE.Vector3; born: number }
 
 function GunRig() {
   const weapon = useGame(s => s.me?.weapon ?? null);
-  const visible = useGame(s => !!s.me?.alive && !s.ui.thirdPerson);
+  const visible = useGame(s => !!s.me?.alive && s.ui.cameraMode === 'first');
   const rig = useRef<THREE.Group>(null);
   const flash = useRef<THREE.Sprite>(null);
   const spec = useMemo(() => buildGun(weapon), [weapon]);
@@ -57,17 +26,28 @@ function GunRig() {
   const isKnife = weapon === 'KNIFE';
   const motion = useRef({ swayX: 0, swayY: 0, lastYaw: 0, lastPitch: 0, drawAt: 0, weapon: '' as string | null, shots: 0 });
 
-  const arms = useMemo(() => {
-    if (!sleeveMat.map) {
-      sleeveMat.map = camoTexture();
-      sleeveMat.needsUpdate = true;
-    }
-    const make = (geo: THREE.BufferGeometry, mat: THREE.Material) => new THREE.Mesh(geo, mat);
-    return {
-      rFore: make(cylinder, sleeveMat), rUpper: make(cylinder, sleeveMat), rHand: make(knuckles, gloveMat),
-      lFore: make(cylinder, sleeveMat), lUpper: make(cylinder, sleeveMat), lHand: make(knuckles, gloveMat),
+  // The player's own character, reduced to arms and hands, posed so its eyes sit at the camera.
+  const skin = useGame(s => skinFor(s.room, s.me));
+  const soldier = useGLTF(SOLDIER_URL, false, true);
+  const character = useGLTF(SKIN_URLS[skin], false, true);
+  const body = useMemo(() => {
+    const model = riggedArms(skin, soldier.scene, character.scene);
+    model.scale.setScalar(0.95);
+    model.updateWorldMatrix(true, true);
+    const bone = (n: string) => model.getObjectByName(`mixamorig${n}`) as THREE.Bone;
+    const head = bone('Head').getWorldPosition(new THREE.Vector3());
+    model.position.set(-head.x, -head.y - 0.07, -head.z + 0.12);
+    model.updateWorldMatrix(true, true);
+    const bones = {
+      rArm: bone('RightArm'), rFore: bone('RightForeArm'), rHand: bone('RightHand'),
+      lArm: bone('LeftArm'), lFore: bone('LeftForeArm'), lHand: bone('LeftHand'),
     };
-  }, []);
+    const fingers = (side: string) => ['Index', 'Middle', 'Ring', 'Pinky']
+      .flatMap(f => [1, 2, 3].map(j => bone(`${side}Hand${f}${j}`))).filter(Boolean);
+    const armBones = [bones.rArm, bones.rFore, bones.rHand, bones.lArm, bones.lFore, bones.lHand];
+    const rest = armBones.map(b => b.quaternion.clone());
+    return { model, bones, armBones, rest, right: fingers('Right'), left: fingers('Left') };
+  }, [skin, soldier, character]);
 
   const casings = useMemo(() => {
     const geo = new THREE.CylinderGeometry(0.0045, 0.0045, 0.022, 8);
@@ -117,7 +97,7 @@ function GunRig() {
     const draw = Math.max(0, 1 - (now - m.drawAt) / 350);
     const sprint = local.sprinting ? 1 : 0;
 
-    const hip = isKnife ? new THREE.Vector3(0.17, -0.17, -0.28)
+    const hip = isKnife ? new THREE.Vector3(0.21, -0.23, -0.44)
       : twoHanded ? new THREE.Vector3(0.155, -0.175, -0.2) : new THREE.Vector3(0.16, -0.17, -0.44);
     const adsDist = weapon === 'AK47' ? 0.3 : twoHanded ? 0.13 : 0.36;
     const aim = new THREE.Vector3(0, -spec.sightHeight, -adsDist - spec.sightBack);
@@ -128,30 +108,31 @@ function GunRig() {
       base.z + kick * 0.05 * (1 - ads * 0.5),
     );
     const slash = isKnife ? Math.exp(-sinceShot * 8) : 0;
+    // The knife is held edge-forward with the blade tipped up and in, so it shows past the fist.
+    const knifeTilt = isKnife ? 1 : 0;
     g.rotation.set(
-      kick * 0.07 * (1 - ads * 0.6) - reload * 0.55 - draw * 0.6 - sprint * 0.35,
-      m.swayX * swayScale + slash * 1.0 + sprint * 0.7 + reload * 0.25,
-      -m.swayX * 1.5 * swayScale - slash * 0.9 + reload * 0.45,
+      kick * 0.07 * (1 - ads * 0.6) - reload * 0.55 - draw * 0.6 - sprint * 0.35 + knifeTilt * 0.5,
+      m.swayX * swayScale + slash * 1.0 + sprint * 0.7 + reload * 0.25 + knifeTilt * 0.35,
+      -m.swayX * 1.5 * swayScale - slash * 0.9 + reload * 0.45 - knifeTilt * 0.3,
     );
 
-    // Arms: hands on the weapon, elbows offset down and back.
-    const rH = spec.rightHand;
-    const rE = rH.clone().add(new THREE.Vector3(0.07, -0.17, 0.26));
-    const rS = rE.clone().add(new THREE.Vector3(0.09, -0.12, 0.32));
-    limb(arms.rFore, rE, rH, 0.042, 0.032);
-    limb(arms.rUpper, rS, rE, 0.055, 0.045);
-    arms.rHand.position.copy(rH).add(new THREE.Vector3(0.012, -0.005, 0.01));
-    arms.rHand.scale.set(0.045, 0.085, 0.08);
-    arms.rHand.rotation.set(-0.25, 0, 0);
-    const lH = spec.leftHand ?? rH.clone().add(new THREE.Vector3(-0.03, -0.01, 0.01));
-    const lE = lH.clone().add(new THREE.Vector3(-0.16, -0.17, twoHanded ? 0.2 : 0.24));
-    const lS = lE.clone().add(new THREE.Vector3(-0.1, -0.12, 0.3));
-    const leftVisible = twoHanded || (!isKnife && weapon !== null);
-    for (const mesh of [arms.lFore, arms.lUpper, arms.lHand]) mesh.visible = leftVisible;
-    limb(arms.lFore, lE, lH, 0.042, 0.032);
-    limb(arms.lUpper, lS, lE, 0.055, 0.045);
-    arms.lHand.position.copy(lH).add(new THREE.Vector3(-0.01, -0.012, 0));
-    arms.lHand.scale.set(0.05, 0.07, 0.085);
+    // Arms: the character's hands on the weapon, elbows down and slightly out.
+    body.armBones.forEach((bn, i) => bn.quaternion.copy(body.rest[i]));
+    body.model.visible = g.visible;
+    body.model.updateWorldMatrix(true, true);
+    g.updateMatrixWorld(true);
+    const rH = spec.rightHand.clone().applyMatrix4(g.matrixWorld);
+    solveArm(body.bones.rArm, body.bones.rFore, body.bones.rHand, rH);
+    applyPole(body.bones.rArm, body.bones.rFore, body.bones.rHand, new THREE.Vector3(0.7, -1, 0.35));
+    solveArm(body.bones.rArm, body.bones.rFore, body.bones.rHand, rH);
+    if (!isKnife && spec.leftHand) {
+      const lH = spec.leftHand.clone().applyMatrix4(g.matrixWorld);
+      solveArm(body.bones.lArm, body.bones.lFore, body.bones.lHand, lH);
+      applyPole(body.bones.lArm, body.bones.lFore, body.bones.lHand, new THREE.Vector3(-0.6, -1, 0.3));
+      solveArm(body.bones.lArm, body.bones.lFore, body.bones.lHand, lH);
+    }
+    for (const f of body.right) f.rotation.z = -0.95;
+    for (const f of body.left) f.rotation.z = isKnife ? 0 : 0.95;
 
     // Muzzle flash
     const flashing = !isKnife && now - effects.localMuzzleAt < 45;
@@ -195,11 +176,11 @@ function GunRig() {
     <>
       <group ref={rig}>
         <primitive object={spec.group} />
-        {Object.values(arms).map((mesh, i) => <primitive key={i} object={mesh} />)}
         <sprite ref={flash} visible={false}>
           <spriteMaterial map={flashTexture()} color="#ffd9a0" blending={THREE.AdditiveBlending} depthWrite={false} transparent toneMapped={false} />
         </sprite>
       </group>
+      <primitive object={body.model} />
       {casings.map((c, i) => <primitive key={i} object={c.mesh} />)}
     </>
   );
@@ -220,7 +201,9 @@ export default function ViewModelLayer() {
       <ambientLight intensity={0.25} />
       <directionalLight position={[-2, 3, 2]} intensity={1.6} color="#ffeedd" />
       <directionalLight position={[2, 1, -1]} intensity={0.5} color="#c8d8ff" />
-      <GunRig />
+      <Suspense fallback={null}>
+        <GunRig />
+      </Suspense>
     </>,
     viewmodel.scene,
   );

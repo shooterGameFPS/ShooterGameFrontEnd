@@ -14,7 +14,8 @@ export interface UiState {
   chat: null | 'all' | 'team';
   scoreboard: boolean;
   bigMap: boolean;
-  thirdPerson: boolean;
+  /** F5 cycles: first person, third person behind, third person facing the character. */
+  cameraMode: 'first' | 'third' | 'front';
   debug: boolean;
 }
 
@@ -57,7 +58,7 @@ export const useGame = create<GameStore>(() => ({
   damage: [],
   hitmarker: null,
   killer: null,
-  ui: { paused: false, buyOpen: false, chat: null, scoreboard: false, bigMap: false, thirdPerson: false, debug: false },
+  ui: { paused: false, buyOpen: false, chat: null, scoreboard: false, bigMap: false, cameraMode: 'first', debug: false },
   settings: DEFAULT_SETTINGS,
 }));
 
@@ -93,7 +94,7 @@ export function resetRoom() {
   playerIndex.clear();
   useGame.setState({
     room: null, me: null, feed: [], chat: [], announcements: [], damage: [], hitmarker: null, killer: null,
-    ui: { paused: false, buyOpen: false, chat: null, scoreboard: false, bigMap: false, thirdPerson: false, debug: false },
+    ui: { paused: false, buyOpen: false, chat: null, scoreboard: false, bigMap: false, cameraMode: 'first', debug: false },
   });
 }
 

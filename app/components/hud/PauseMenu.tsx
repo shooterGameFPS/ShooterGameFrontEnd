@@ -31,7 +31,7 @@ export default function PauseMenu() {
     ['Buy / loadout', keyLabel(kb.buy)],
     ['Scoreboard / big map', `${keyLabel(kb.scoreboard)} / M`],
     ['Chat all / team', `${keyLabel(kb.chat)} / ${keyLabel(kb.teamChat)}`],
-    ['Third person / debug', 'F5 / F3'],
+    ['Camera (1st / 3rd / front) / debug', 'F5 / F3'],
   ];
 
   return (

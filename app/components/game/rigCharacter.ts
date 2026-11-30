@@ -12,7 +12,9 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
  * The result is a cloned reference scene whose visible mesh is the target character.
  */
 
-export type CharacterSkin = 'atacante' | 'defensor' | 'neutro';
+import type { CharacterSkin } from '../../lib/skins';
+
+export type { CharacterSkin };
 
 export const SKIN_URLS: Record<CharacterSkin, string> = {
   atacante: '/assets/models/char_atacante.glb',
@@ -29,6 +31,9 @@ const NEIGHBOURS = 4;
 interface Rigged {
   geometry: THREE.BufferGeometry;
   material: THREE.Material;
+  boneNames: string[];
+  fit?: ArmFit;
+  arms?: THREE.BufferGeometry;
 }
 
 const cache = new Map<string, Rigged>();
@@ -41,16 +46,79 @@ function lowerArm(bone: THREE.Bone, angle: number) {
   bone.updateWorldMatrix(true, true);
 }
 
-/** Puts the reference skeleton in the A-pose the target meshes were modelled in. */
-function poseReference(root: THREE.Object3D) {
+/** Rotates an upper arm so the shoulder→hand chain points along `dir` (world space). */
+function aimArm(arm: THREE.Bone, hand: THREE.Bone, dir: THREE.Vector3) {
+  const s = arm.getWorldPosition(new THREE.Vector3());
+  const current = hand.getWorldPosition(new THREE.Vector3()).sub(s).normalize();
+  const q = new THREE.Quaternion().setFromUnitVectors(current, dir.clone().normalize());
+  const world = arm.getWorldQuaternion(new THREE.Quaternion()).premultiply(q);
+  const parent = (arm.parent as THREE.Object3D).getWorldQuaternion(new THREE.Quaternion());
+  arm.quaternion.copy(parent.invert().multiply(world));
+  arm.updateWorldMatrix(true, true);
+}
+
+interface ArmFit { left: THREE.Vector3; right: THREE.Vector3 }
+
+/**
+ * Puts the reference skeleton in the pose the target mesh was modelled in: arms lowered from the
+ * T-pose to an A-pose, aimed at the target's own arms when they were found.
+ */
+function poseReference(root: THREE.Object3D, fit?: ArmFit) {
   root.updateWorldMatrix(true, true);
-  const left = root.getObjectByName('mixamorigLeftArm') as THREE.Bone;
-  const right = root.getObjectByName('mixamorigRightArm') as THREE.Bone;
+  const bone = (n: string) => root.getObjectByName(`mixamorig${n}`) as THREE.Bone;
+  const left = bone('LeftArm');
+  const right = bone('RightArm');
   const lp = left.getWorldPosition(new THREE.Vector3());
   // Rotate each arm toward the floor around the forward axis.
   lowerArm(left, lp.x > 0 ? -ARM_DROP : ARM_DROP);
   lowerArm(right, lp.x > 0 ? ARM_DROP : -ARM_DROP);
+  if (fit) aimArms(root, fit);
   root.updateWorldMatrix(true, true);
+}
+
+function aimArms(root: THREE.Object3D, fit: ArmFit) {
+  const bone = (n: string) => root.getObjectByName(`mixamorig${n}`) as THREE.Bone;
+  aimArm(bone('LeftArm'), bone('LeftHand'), fit.left);
+  aimArm(bone('RightArm'), bone('RightHand'), fit.right);
+  root.updateWorldMatrix(true, true);
+}
+
+/**
+ * Finds where the target's arms hang: the direction from each shoulder joint to the centre of
+ * the vertices outside the torso at forearm height.
+ */
+function fitArms(root: THREE.Object3D, geometry: THREE.BufferGeometry): ArmFit | undefined {
+  root.updateWorldMatrix(true, true);
+  const bone = (n: string) => root.getObjectByName(`mixamorig${n}`) as THREE.Bone;
+  const pos = geometry.attributes.position as THREE.BufferAttribute;
+  const result: Partial<ArmFit> = {};
+  for (const side of ['left', 'right'] as const) {
+    const shoulder = bone(side === 'left' ? 'LeftArm' : 'RightArm').getWorldPosition(new THREE.Vector3());
+    const sign = Math.sign(shoulder.x) || 1;
+    const minX = Math.abs(shoulder.x) + 0.05;
+    // Forearm band: below the elbow, above the hands (which can be lost among coat flaps).
+    const top = shoulder.y - 0.33;
+    const bottom = shoulder.y - 0.48;
+    const hand = new THREE.Vector3();
+    let n = 0;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i) * sign, y = pos.getY(i);
+      if (x > minX && y < top && y > bottom) {
+        hand.x += pos.getX(i);
+        hand.y += y;
+        hand.z += pos.getZ(i);
+        n++;
+      }
+    }
+    if (n < 4) return undefined;
+    hand.divideScalar(n);
+    // The band centre lies on the shoulder→hand line, so aim along it.
+    const dir = hand.sub(shoulder).normalize();
+    // Reject anything that is not an arm hanging down and out (e.g. a cape caught by the test).
+    if (dir.y > -0.5 || dir.x * sign < 0) return undefined;
+    result[side] = dir;
+  }
+  return result as ArmFit;
 }
 
 /** Simple uniform grid for nearest-neighbour lookups. */
@@ -89,11 +157,30 @@ class Grid {
 }
 
 function buildRig(reference: THREE.Object3D, target: THREE.Object3D): Rigged {
+  // Target geometry, scaled to the reference height and standing on y = 0.
+  let targetMesh: THREE.Mesh | null = null;
+  target.traverse(o => {
+    if ((o as THREE.Mesh).isMesh && !targetMesh) targetMesh = o as THREE.Mesh;
+  });
+  if (!targetMesh) throw new Error('Character has no mesh');
+  const tm = targetMesh as THREE.Mesh;
+  tm.updateWorldMatrix(true, false);
+  const geometry = tm.geometry.clone();
+  geometry.applyMatrix4(tm.matrixWorld);
+  geometry.computeBoundingBox();
+  const box = geometry.boundingBox!;
+  const scale = REFERENCE_HEIGHT / (box.max.y - box.min.y);
+  geometry.translate(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
+  geometry.scale(scale, scale, scale);
+  geometry.computeVertexNormals();
+
   const ref = cloneSkinned(reference);
   ref.position.set(0, 0, 0);
   ref.rotation.set(0, 0, 0);
   ref.scale.set(1, 1, 1);
   poseReference(ref);
+  const fit = fitArms(ref, geometry);
+  if (fit) aimArms(ref, fit);
 
   let refMesh: THREE.SkinnedMesh | null = null;
   ref.traverse(o => {
@@ -115,23 +202,6 @@ function buildRig(reference: THREE.Object3D, target: THREE.Object3D): Rigged {
   }
   const refIndex = rm.geometry.attributes.skinIndex as THREE.BufferAttribute;
   const refWeight = rm.geometry.attributes.skinWeight as THREE.BufferAttribute;
-
-  // Target geometry, scaled to the reference height and standing on y = 0.
-  let targetMesh: THREE.Mesh | null = null;
-  target.traverse(o => {
-    if ((o as THREE.Mesh).isMesh && !targetMesh) targetMesh = o as THREE.Mesh;
-  });
-  if (!targetMesh) throw new Error('Character has no mesh');
-  const tm = targetMesh as THREE.Mesh;
-  tm.updateWorldMatrix(true, false);
-  const geometry = tm.geometry.clone();
-  geometry.applyMatrix4(tm.matrixWorld);
-  geometry.computeBoundingBox();
-  const box = geometry.boundingBox!;
-  const scale = REFERENCE_HEIGHT / (box.max.y - box.min.y);
-  geometry.translate(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
-  geometry.scale(scale, scale, scale);
-  geometry.computeVertexNormals();
 
   // Transfer skin weights from the nearest posed reference vertices.
   const grid = new Grid(refPos, 0.06);
@@ -160,6 +230,8 @@ function buildRig(reference: THREE.Object3D, target: THREE.Object3D): Rigged {
       skinWeight[i * 4 + c] = w / total;
     });
   }
+  confineArmWeights(ref, rm.skeleton.bones, geometry, skinIndex, skinWeight);
+  cutArmBridges(ref, rm.skeleton.bones, geometry, skinIndex, skinWeight);
   geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndex, 4));
   geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeight, 4));
 
@@ -168,24 +240,144 @@ function buildRig(reference: THREE.Object3D, target: THREE.Object3D): Rigged {
   const material = new THREE.MeshStandardMaterial({ map: src.map ?? null, metalness: 0.05, roughness: 0.82 });
   if (material.map) material.map.colorSpace = THREE.SRGBColorSpace;
 
-  return { geometry, material };
+  return { geometry, material, boneNames: rm.skeleton.bones.map(b => b.name), fit };
 }
 
 /**
  * Returns a clone of `reference` (with its skeleton) where the visible mesh is the target
  * character bound in the reference's A-pose. Weights are computed once per skin and cached.
  */
-export function riggedCharacter(skin: CharacterSkin, reference: THREE.Object3D, target: THREE.Object3D): THREE.Object3D {
+/** Keeps only the triangles driven by the forearm, hand and finger bones (the upper arms would sit right at the camera). */
+function armsGeometry(rig: Rigged): THREE.BufferGeometry {
+  if (rig.arms) return rig.arms;
+  const isArm = rig.boneNames.map(n => /(Left|Right)(ForeArm|Hand)/.test(n));
+  const g = rig.geometry;
+  const si = g.attributes.skinIndex as THREE.BufferAttribute;
+  const sw = g.attributes.skinWeight as THREE.BufferAttribute;
+  const armWeight = (v: number) => {
+    let w = 0;
+    for (let c = 0; c < 4; c++) if (isArm[si.getComponent(v, c)]) w += sw.getComponent(v, c);
+    return w;
+  };
+  const index = g.index ? Array.from(g.index.array as ArrayLike<number>) : Array.from({ length: g.attributes.position.count }, (_, i) => i);
+  const kept: number[] = [];
+  for (let t = 0; t < index.length; t += 3) {
+    const a = index[t], b = index[t + 1], c = index[t + 2];
+    if (armWeight(a) > 0.5 && armWeight(b) > 0.5 && armWeight(c) > 0.5) kept.push(a, b, c);
+  }
+  const arms = g.clone();
+  arms.setIndex(kept);
+  rig.arms = arms;
+  return arms;
+}
+
+function segmentDistance(p: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3) {
+  const ab = b.clone().sub(a);
+  const t = THREE.MathUtils.clamp(p.clone().sub(a).dot(ab) / Math.max(ab.lengthSq(), 1e-8), 0, 1);
+  return p.distanceTo(a.clone().addScaledVector(ab, t));
+}
+
+/**
+ * Nearest-vertex transfer lets coat panels and belts next to the hands pick up arm weights, which
+ * then stretch when the arms lift a weapon. Arm weights fade out with distance from the arm bones
+ * and are handed to the torso.
+ */
+function confineArmWeights(root: THREE.Object3D, bones: THREE.Bone[], geometry: THREE.BufferGeometry, skinIndex: Uint16Array, skinWeight: Float32Array) {
+  root.updateWorldMatrix(true, true);
+  const at = (n: string) => (root.getObjectByName(`mixamorig${n}`) as THREE.Bone).getWorldPosition(new THREE.Vector3());
+  const chain = (side: string) => {
+    const s = at(`${side}Arm`), e = at(`${side}ForeArm`), h = at(`${side}Hand`);
+    const tip = h.clone().addScaledVector(h.clone().sub(e).normalize(), 0.2);
+    return [[s, e], [e, h], [h, tip]] as [THREE.Vector3, THREE.Vector3][];
+  };
+  const segments = [...chain('Left'), ...chain('Right')];
+  const isArm = bones.map(b => /(Left|Right)(Arm|ForeArm|Hand)/.test(b.name));
+  const hips = bones.findIndex(b => b.name === 'mixamorigHips');
+  const spine = bones.findIndex(b => b.name === 'mixamorigSpine1');
+  const pos = geometry.attributes.position as THREE.BufferAttribute;
+  const p = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    let arm = 0;
+    for (let c = 0; c < 4; c++) if (isArm[skinIndex[i * 4 + c]]) arm += skinWeight[i * 4 + c];
+    if (arm < 1e-4) continue;
+    p.fromBufferAttribute(pos, i);
+    const d = Math.min(...segments.map(([a, b]) => segmentDistance(p, a, b)));
+    const keep = THREE.MathUtils.clamp((0.12 - d) / 0.04, 0, 1);
+    if (keep >= 1) continue;
+    let removed = 0;
+    for (let c = 0; c < 4; c++) {
+      if (!isArm[skinIndex[i * 4 + c]]) continue;
+      removed += skinWeight[i * 4 + c] * (1 - keep);
+      skinWeight[i * 4 + c] *= keep;
+    }
+    const rest = 1 - arm;
+    if (rest > 1e-3) {
+      // Give it to the vertex's own torso/leg influences.
+      for (let c = 0; c < 4; c++) if (!isArm[skinIndex[i * 4 + c]]) skinWeight[i * 4 + c] += removed * (skinWeight[i * 4 + c] / rest);
+    } else {
+      // Only arm influences: reuse the weakest slot for the torso.
+      let slot = 0;
+      for (let c = 1; c < 4; c++) if (skinWeight[i * 4 + c] < skinWeight[i * 4 + slot]) slot = c;
+      skinIndex[i * 4 + slot] = p.y > 1.05 ? spine : hips;
+      skinWeight[i * 4 + slot] += removed;
+    }
+  }
+}
+
+/**
+ * Some characters are modelled with the hands touching the coat, fusing the two surfaces. Those
+ * triangles join a vertex that follows the hand to one that stays on the hip and would stretch
+ * into a long sheet whenever the arm lifts, so they are dropped (at rest they are hidden anyway).
+ */
+function cutArmBridges(root: THREE.Object3D, bones: THREE.Bone[], geometry: THREE.BufferGeometry, skinIndex: Uint16Array, skinWeight: Float32Array) {
+  const isArm = bones.map(b => /(Left|Right)(ForeArm|Hand)/.test(b.name));
+  const shoulderY = (root.getObjectByName('mixamorigLeftArm') as THREE.Bone).getWorldPosition(new THREE.Vector3()).y;
+  const pos = geometry.attributes.position as THREE.BufferAttribute;
+  const arm = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {
+    for (let c = 0; c < 4; c++) if (isArm[skinIndex[i * 4 + c]]) arm[i] += skinWeight[i * 4 + c];
+  }
+  const index = geometry.index ? Array.from(geometry.index.array as ArrayLike<number>) : Array.from({ length: pos.count }, (_, i) => i);
+  const kept: number[] = [];
+  for (let t = 0; t < index.length; t += 3) {
+    const tri = [index[t], index[t + 1], index[t + 2]];
+    const hi = Math.max(...tri.map(v => arm[v]));
+    const loV = tri.reduce((a, v) => (arm[v] < arm[a] ? v : a), tri[0]);
+    const bridge = hi > 0.85 && arm[loV] < 0.15 && pos.getY(loV) < shoulderY - 0.3;
+    if (!bridge) kept.push(...tri);
+  }
+  geometry.setIndex(kept);
+}
+
+function getRig(skin: CharacterSkin, reference: THREE.Object3D, target: THREE.Object3D) {
   let rig = cache.get(skin);
   if (!rig) {
     rig = buildRig(reference, target);
     cache.set(skin, rig);
   }
+  return rig;
+}
+
+/**
+ * Same as {@link riggedCharacter} but only the arms and hands are visible: used for the
+ * first-person view so the player sees their own character's sleeves and gloves.
+ */
+export function riggedArms(skin: CharacterSkin, reference: THREE.Object3D, target: THREE.Object3D): THREE.Object3D {
+  const rig = getRig(skin, reference, target);
+  return assemble(skin, reference, armsGeometry(rig), rig.material, 'arms', rig.fit);
+}
+
+export function riggedCharacter(skin: CharacterSkin, reference: THREE.Object3D, target: THREE.Object3D): THREE.Object3D {
+  const rig = getRig(skin, reference, target);
+  return assemble(skin, reference, rig.geometry, rig.material, 'body', rig.fit);
+}
+
+function assemble(skin: CharacterSkin, reference: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material, part: string, fit?: ArmFit) {
   const model = cloneSkinned(reference);
   model.position.set(0, 0, 0);
   model.rotation.set(0, 0, 0);
   model.scale.set(1, 1, 1);
-  poseReference(model);
+  poseReference(model, fit);
 
   // Use the skeleton of the body mesh (the one weights were transferred from).
   let body: THREE.SkinnedMesh | null = null;
@@ -204,8 +396,8 @@ export function riggedCharacter(skin: CharacterSkin, reference: THREE.Object3D, 
   const sk = new THREE.Skeleton(skeleton.bones, skeleton.boneInverses.map(m => m.clone()));
   sk.calculateInverses();
 
-  const mesh = new THREE.SkinnedMesh(rig.geometry, rig.material);
-  mesh.name = `character_${skin}`;
+  const mesh = new THREE.SkinnedMesh(geometry, material);
+  mesh.name = `character_${skin}_${part}`;
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;

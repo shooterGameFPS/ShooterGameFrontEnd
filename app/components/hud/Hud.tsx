@@ -72,7 +72,8 @@ export default function Hud({ map }: { map: GameMap }) {
         closeBuyMenu();
       } else if (e.code === 'F5') {
         e.preventDefault();
-        setUi({ thirdPerson: !ui.thirdPerson });
+        const order = ['first', 'third', 'front'] as const;
+        setUi({ cameraMode: order[(order.indexOf(ui.cameraMode) + 1) % order.length] });
       } else if (e.code === 'F3') {
         e.preventDefault();
         setUi({ debug: !ui.debug });
@@ -102,13 +103,15 @@ export default function Hud({ map }: { map: GameMap }) {
     if (ui.buyOpen && !canOpenBuy()) setUi({ buyOpen: false });
   }, [room?.phase, room?.mode]);
 
+  // Facing the character there is nothing to aim at.
+  const cameraMode = useGame(s => s.ui.cameraMode);
   return (
     <div className="pointer-events-none absolute inset-0 text-white">
       <Minimap map={map} />
       <TopBar />
       <KillFeed />
       <DamageIndicator />
-      <Crosshair />
+      {cameraMode !== 'front' && <Crosshair />}
       <CenterInfo />
       <StatusBar />
       <ChatBox />

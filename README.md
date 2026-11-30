@@ -33,7 +33,7 @@ Create a room, add bots with **+ Bot**, pick a mode and press **Start match**.
 | Buy menu / loadout | B |
 | Scoreboard / big map | Tab / M |
 | Chat all / team | Y / U |
-| Third person / debug | F5 / F3 |
+| Camera: first person → third person → facing the character / debug | F5 / F3 |
 | Menu | Esc |
 
 Movement keys can be rebound in **Settings**, together with sensitivity, FOV, volume and

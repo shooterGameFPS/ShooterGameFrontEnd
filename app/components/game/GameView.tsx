@@ -6,6 +6,8 @@ import { Suspense, useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { QUALITY } from '../../lib/settings';
 import { useGame } from '../../lib/store';
+import { local } from '../../lib/local';
+import { viewmodel } from './viewmodelScene';
 import Hud from '../hud/Hud';
 import Atmosphere from './Atmosphere';
 import Effects from './Effects';
@@ -21,7 +23,7 @@ function DebugHook() {
   const { scene, camera, gl } = useThree();
   useEffect(() => {
     if (!window.location.search.includes('debug')) return;
-    (window as unknown as Record<string, unknown>).__outpost = { scene, camera, gl };
+    (window as unknown as Record<string, unknown>).__outpost = { scene, camera, gl, viewmodel, local };
   }, [scene, camera, gl]);
   return null;
 }
