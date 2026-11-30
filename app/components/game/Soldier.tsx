@@ -67,6 +67,38 @@ function solveArm(upper: THREE.Bone, lower: THREE.Bone, hand: THREE.Bone, target
   upper.updateWorldMatrix(true, true);
 }
 
+const axis = new THREE.Vector3();
+const v1 = new THREE.Vector3();
+const v2 = new THREE.Vector3();
+
+/**
+ * Swivels an already-solved arm around the shoulder→hand axis so the elbow points toward
+ * `pole` (world direction). The hand position is unchanged.
+ */
+function applyPole(upper: THREE.Bone, lower: THREE.Bone, hand: THREE.Bone, pole: THREE.Vector3) {
+  const S = upper.getWorldPosition(new THREE.Vector3());
+  const E = lower.getWorldPosition(new THREE.Vector3());
+  const H = hand.getWorldPosition(new THREE.Vector3());
+  axis.subVectors(H, S);
+  if (axis.lengthSq() < 1e-6) return;
+  axis.normalize();
+  v1.subVectors(E, S).addScaledVector(axis, -E.clone().sub(S).dot(axis));
+  v2.copy(pole).addScaledVector(axis, -pole.dot(axis));
+  if (v1.lengthSq() < 1e-8 || v2.lengthSq() < 1e-8) return;
+  v1.normalize();
+  v2.normalize();
+  let angle = Math.acos(THREE.MathUtils.clamp(v1.dot(v2), -1, 1));
+  if (new THREE.Vector3().crossVectors(v1, v2).dot(axis) < 0) angle = -angle;
+  tmp.q.setFromAxisAngle(axis, angle);
+  upper.getWorldQuaternion(tmp.qa);
+  tmp.qa.premultiply(tmp.q);
+  (upper.parent as THREE.Object3D).getWorldQuaternion(tmp.qp);
+  upper.quaternion.copy(tmp.qp.invert().multiply(tmp.qa));
+  upper.updateWorldMatrix(true, true);
+}
+
+const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
+
 export default function Soldier({ id, name, team, weapon, hasBomb, carryingFlag, showName, getState }: Props) {
   const gltf = useGLTF(SOLDIER_URL, false, true);
   const root = useRef<THREE.Group>(null);
@@ -96,6 +128,10 @@ export default function Soldier({ id, name, team, weapon, hasBomb, carryingFlag,
       lUpLeg: bone('LeftUpLeg'), lLeg: bone('LeftLeg'), rUpLeg: bone('RightUpLeg'), rLeg: bone('RightLeg'),
       lFoot: bone('LeftFoot'), rFoot: bone('RightFoot'),
     };
+    const fingers = {
+      right: FINGERS.flatMap(f => [1, 2, 3].map(j => bone(`RightHand${f}${j}`))).filter(Boolean),
+      left: FINGERS.flatMap(f => [1, 2, 3].map(j => bone(`LeftHand${f}${j}`))).filter(Boolean),
+    };
     // Team armband (IFF) on the left upper arm
     const band = new THREE.Mesh(
       new THREE.CylinderGeometry(7.5, 7.5, 6, 12, 1, true),
@@ -116,7 +152,7 @@ export default function Soldier({ id, name, team, weapon, hasBomb, carryingFlag,
       a.setEffectiveWeight(0);
     });
     actions.idle.setEffectiveWeight(1);
-    return { model, bones, hipsRestY, mixer, actions, weights: { idle: 1, walk: 0, run: 0 }, crouch: 0 };
+    return { model, bones, fingers, hipsRestY, mixer, actions, weights: { idle: 1, walk: 0, run: 0 }, crouch: 0 };
   }, [gltf, team]);
 
   const gun = useMemo(() => buildGun(weapon), [weapon]);
@@ -169,25 +205,37 @@ export default function Soldier({ id, name, team, weapon, hasBomb, carryingFlag,
     bones.spine2.rotation.x -= s.pitch * 0.35;
     bones.neck.rotation.x -= s.pitch * 0.25;
 
-    // Weapon held at the shoulder line, pointing where the player aims.
+    // Weapon shouldered at chest height, pointing where the player aims.
     const g = root.current;
     if (g) {
-      const shoulderY = (crouch ? 1.05 : 1.38) + Math.sin(clock.elapsedTime * (s.anim === 'RUN' ? 13 : 9)) * (moving ? 0.012 : 0.004);
+      const bob = Math.sin(clock.elapsedTime * (s.anim === 'RUN' ? 13 : 9)) * (moving ? 0.01 : 0.003);
       const twoHanded = isTwoHanded(weapon);
-      gunHolder.position.set(twoHanded ? 0.12 : 0.16, shoulderY, twoHanded ? -0.18 : -0.38);
-      gunHolder.rotation.set(s.pitch, 0, 0, 'YXZ');
+      const chest = (crouch ? 1.0 : 1.3) + bob;
+      if (twoHanded) gunHolder.position.set(0.11, chest, -0.26);
+      else gunHolder.position.set(0.06, chest + 0.04, -0.42);
+      gunHolder.rotation.set(s.pitch, twoHanded ? 0.06 : 0, 0, 'YXZ');
       if (s.anim === 'RUN' && twoHanded) {
-        gunHolder.rotation.x = s.pitch - 0.45;
-        gunHolder.rotation.y = 0.5;
+        gunHolder.rotation.set(s.pitch * 0.3 - 0.5, 0.45, 0.2, 'YXZ');
       }
+      // Turn the chest slightly so the support shoulder comes forward.
+      if (twoHanded) bones.spine2.rotation.y += 0.28;
       gunHolder.updateWorldMatrix(true, true);
       g.updateWorldMatrix(true, true);
-      const right = gunHolder.localToWorld(tmp.e.copy(gun.rightHand));
-      solveArm(bones.rArm, bones.rFore, bones.rHand, right.clone());
+      const right = gunHolder.localToWorld(tmp.e.copy(gun.rightHand)).clone();
+      solveArm(bones.rArm, bones.rFore, bones.rHand, right);
+      applyPole(bones.rArm, bones.rFore, bones.rHand, g.localToWorld(new THREE.Vector3(0.9, -0.9, 0.35)).sub(g.getWorldPosition(new THREE.Vector3())));
+      solveArm(bones.rArm, bones.rFore, bones.rHand, right);
       if (gun.leftHand) {
-        const left = gunHolder.localToWorld(tmp.e.copy(gun.leftHand));
-        solveArm(bones.lArm, bones.lFore, bones.lHand, left.clone());
+        // Support hand on the front of the receiver/handguard, within arm's reach.
+        const support = twoHanded ? gun.leftHand.clone().setZ(Math.max(gun.leftHand.z, -0.26)) : gun.leftHand;
+        const left = gunHolder.localToWorld(tmp.e.copy(support)).clone();
+        solveArm(bones.lArm, bones.lFore, bones.lHand, left);
+        applyPole(bones.lArm, bones.lFore, bones.lHand, g.localToWorld(new THREE.Vector3(-0.5, -1, 0.15)).sub(g.getWorldPosition(new THREE.Vector3())));
+        solveArm(bones.lArm, bones.lFore, bones.lHand, left);
       }
+      // Close the hands around grip and handguard.
+      for (const f of rig.fingers.right) f.rotation.z = -0.9;
+      for (const f of rig.fingers.left) f.rotation.z = 0.9;
 
       if (flash.current) {
         const since = performance.now() - (effects.muzzle.get(id) ?? -1e9);
