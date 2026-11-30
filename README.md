@@ -6,6 +6,12 @@ game server from [`shootergame`](https://github.com/shooterGameFPS/shootergame).
 
 ## Running
 
+**Windows, one click:** download `JOGAR.bat` to any folder (e.g. the Desktop) and double-click it. It
+installs Git, Node.js and a Java JDK if missing (via winget), clones or updates both repositories,
+starts the game server and this site in their own windows and opens the game in the browser.
+
+Manually:
+
 ```bash
 npm install
 ```
