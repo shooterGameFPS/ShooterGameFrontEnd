@@ -152,7 +152,19 @@ export default function Soldier({ id, name, team, weapon, hasBomb, carryingFlag,
       a.setEffectiveWeight(0);
     });
     actions.idle.setEffectiveWeight(1);
-    return { model, bones, fingers, hipsRestY, mixer, actions, weights: { idle: 1, walk: 0, run: 0 }, crouch: 0 };
+    // Every bone, with a slot for its animated (pre-procedural) pose. AnimationMixer only writes a
+    // bone when the sampled value changes, so procedural edits must be undone before each update
+    // or they would accumulate frame after frame at high frame rates.
+    const allBones: THREE.Bone[] = [];
+    model.traverse(o => {
+      if ((o as THREE.Bone).isBone) allBones.push(o as THREE.Bone);
+    });
+    const saved = allBones.map(b => ({ q: b.quaternion.clone(), p: b.position.clone() }));
+    model.userData.mixer = mixer;
+    return {
+      model, bones, fingers, hipsRestY, mixer, actions, weights: { idle: 1, walk: 0, run: 0 }, crouch: 0,
+      allBones, saved, hasSaved: false,
+    };
   }, [gltf, team]);
 
   const gun = useMemo(() => buildGun(weapon), [weapon]);
@@ -182,7 +194,18 @@ export default function Soldier({ id, name, team, weapon, hasBomb, carryingFlag,
       actions[n].setEffectiveWeight(weights[n]);
     });
     actions.walk.timeScale = crouch ? 0.65 : 1;
+    if (rig.hasSaved) {
+      rig.allBones.forEach((b, i) => {
+        b.quaternion.copy(rig.saved[i].q);
+        b.position.copy(rig.saved[i].p);
+      });
+    }
     mixer.update(Math.min(dt, 0.1));
+    rig.allBones.forEach((b, i) => {
+      rig.saved[i].q.copy(b.quaternion);
+      rig.saved[i].p.copy(b.position);
+    });
+    rig.hasSaved = true;
 
     // Crouch: lower the hips and let leg IK keep the feet planted (knees pre-bent forward).
     rig.crouch += ((crouch ? 1 : 0) - rig.crouch) * (1 - Math.exp(-12 * dt));
