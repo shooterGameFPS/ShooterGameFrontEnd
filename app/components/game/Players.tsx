@@ -9,6 +9,7 @@ import { local } from '../../lib/local';
 import { playerIndex, useGame } from '../../lib/store';
 import type { Team } from '../../lib/types';
 import Soldier, { type SoldierState } from './Soldier';
+import type { CharacterSkin } from './rigCharacter';
 
 /** Smoothed positions of every rendered player, shared with the minimap and local raycasts. */
 export const rendered = new Map<string, { x: number; y: number; z: number; yaw: number; crouching: boolean; alive: boolean }>();
@@ -27,6 +28,13 @@ function Avatar({ id, isLocal }: { id: string; isLocal: boolean }) {
   });
   const myTeam = useGame(s => s.me?.team ?? 'NONE');
   const teamMode = useGame(s => s.room?.mode !== 'DM');
+  const skin = useGame(s => {
+    const room = s.room;
+    const p = room?.players.find(x => x.id === id);
+    if (!room || !p || room.mode === 'DM' || p.team === 'NONE') return 'neutro' as CharacterSkin;
+    if (room.mode === 'SD') return (p.team === room.attackingTeam ? 'atacante' : 'defensor') as CharacterSkin;
+    return (p.team === 'RED' ? 'atacante' : 'defensor') as CharacterSkin;
+  });
   const group = useRef<THREE.Group>(null);
   const model = useRef<SoldierState>({ anim: 'IDLE', crouching: false, pitch: 0, speed: 0, spawnProtected: false });
   const step = useRef({ acc: 0, x: 0, z: 0 });
@@ -85,6 +93,7 @@ function Avatar({ id, isLocal }: { id: string; isLocal: boolean }) {
     <group ref={group} rotation-order="YXZ">
       <Soldier
         id={id}
+        skin={skin}
         name={name}
         team={team as Team}
         weapon={weapon || null}

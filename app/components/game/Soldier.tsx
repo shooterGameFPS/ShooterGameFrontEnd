@@ -4,12 +4,12 @@ import { Html, useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { effects } from '../../lib/effects';
 import type { Team } from '../../lib/types';
 import { buildGun, isTwoHanded } from './guns';
 import { BombMesh } from './Objectives';
 import { flashTexture } from './sprites';
+import { riggedCharacter, SKIN_URLS, type CharacterSkin } from './rigCharacter';
 
 export const SOLDIER_URL = '/assets/models/soldier.glb';
 /** Scaled so the head top sits at ~1.74 m, matching the server hitboxes. */
@@ -25,6 +25,7 @@ export interface SoldierState {
 
 interface Props {
   id: string;
+  skin: CharacterSkin;
   name: string;
   team: Team;
   weapon: string | null;
@@ -34,12 +35,6 @@ interface Props {
   getState: () => SoldierState;
 }
 
-/** Uniform colour per side: warm desert for RED, cold urban grey-blue for BLUE. */
-const TINT: Record<Team, THREE.Color> = {
-  RED: new THREE.Color(0.86, 0.6, 0.48),
-  BLUE: new THREE.Color(0.48, 0.58, 0.78),
-  NONE: new THREE.Color(0.85, 0.85, 0.85),
-};
 
 const tmp = {
   a: new THREE.Vector3(), b: new THREE.Vector3(), t: new THREE.Vector3(), e: new THREE.Vector3(),
@@ -99,27 +94,16 @@ function applyPole(upper: THREE.Bone, lower: THREE.Bone, hand: THREE.Bone, pole:
 
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
 
-export default function Soldier({ id, name, team, weapon, hasBomb, carryingFlag, showName, getState }: Props) {
+export default function Soldier({ id, skin, name, team, weapon, hasBomb, carryingFlag, showName, getState }: Props) {
   const gltf = useGLTF(SOLDIER_URL, false, true);
+  const character = useGLTF(SKIN_URLS[skin], false, true);
   const root = useRef<THREE.Group>(null);
   const flash = useRef<THREE.Sprite>(null);
   const shield = useRef<THREE.Mesh>(null);
 
   const rig = useMemo(() => {
-    const model = cloneSkinned(gltf.scene) as THREE.Group;
+    const model = riggedCharacter(skin, gltf.scene, character.scene) as THREE.Group;
     model.scale.setScalar(SCALE);
-    // The model already faces -Z, the same forward as our cameras and the server's yaw.
-    model.traverse(o => {
-      const mesh = o as THREE.SkinnedMesh;
-      if (mesh.isMesh) {
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        mesh.frustumCulled = false;
-        const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
-        mat.color.copy(TINT[team]);
-        mesh.material = mat;
-      }
-    });
     const bone = (n: string) => model.getObjectByName(`mixamorig${n}`) as THREE.Bone;
     const bones = {
       hips: bone('Hips'), spine: bone('Spine'), spine1: bone('Spine1'), spine2: bone('Spine2'), neck: bone('Neck'), head: bone('Head'),
@@ -132,17 +116,6 @@ export default function Soldier({ id, name, team, weapon, hasBomb, carryingFlag,
       right: FINGERS.flatMap(f => [1, 2, 3].map(j => bone(`RightHand${f}${j}`))).filter(Boolean),
       left: FINGERS.flatMap(f => [1, 2, 3].map(j => bone(`LeftHand${f}${j}`))).filter(Boolean),
     };
-    // Team armband (IFF) on the left upper arm
-    const band = new THREE.Mesh(
-      new THREE.CylinderGeometry(7.5, 7.5, 6, 12, 1, true),
-      new THREE.MeshStandardMaterial({
-        color: team === 'RED' ? '#c2412c' : team === 'BLUE' ? '#2f6fd6' : '#d4d4d8',
-        emissive: team === 'RED' ? '#7a1d10' : team === 'BLUE' ? '#123f8a' : '#333', emissiveIntensity: 0.6,
-        side: THREE.DoubleSide, roughness: 0.6,
-      }),
-    );
-    band.position.set(0, 12, 0);
-    bones.lArm.add(band);
     const hipsRestY = bones.hips.position.y;
     const mixer = new THREE.AnimationMixer(model);
     const clip = (n: string) => gltf.animations.find(a => a.name === n)!;
@@ -165,7 +138,7 @@ export default function Soldier({ id, name, team, weapon, hasBomb, carryingFlag,
       model, bones, fingers, hipsRestY, mixer, actions, weights: { idle: 1, walk: 0, run: 0 }, crouch: 0,
       allBones, saved, hasSaved: false,
     };
-  }, [gltf, team]);
+  }, [gltf, character, skin]);
 
   const gun = useMemo(() => buildGun(weapon), [weapon]);
   const gunHolder = useMemo(() => new THREE.Group(), []);
@@ -323,3 +296,4 @@ export default function Soldier({ id, name, team, weapon, hasBomb, carryingFlag,
 }
 
 useGLTF.preload(SOLDIER_URL, false, true);
+Object.values(SKIN_URLS).forEach(url => useGLTF.preload(url, false, true));
