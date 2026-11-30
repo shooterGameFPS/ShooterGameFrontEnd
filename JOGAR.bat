@@ -42,6 +42,15 @@ rem ---------- 2. Codigo do jogo ----------
 call :repo "%BACK%" "%BACK_URL%" || goto :fail
 call :repo "%FRONT%" "%FRONT_URL%" || goto :fail
 
+rem Usa sempre a versao mais nova deste arquivo, que vem junto com o site.
+if /i "%FRONT%"=="%HERE%" goto :self_ok
+if not exist "%FRONT%\JOGAR.bat" goto :self_ok
+fc /b "%~f0" "%FRONT%\JOGAR.bat" >nul 2>nul && goto :self_ok
+echo [..] Usando a versao atualizada do JOGAR.bat ...
+"%FRONT%\JOGAR.bat"
+exit /b
+:self_ok
+
 echo [..] Instalando dependencias do site (a primeira vez demora um pouco)...
 pushd "%FRONT%"
 call npm install --no-audit --no-fund
@@ -152,19 +161,22 @@ if defined JAVAC goto :jdk_ok
 echo [ERRO] Nao encontrei um Java JDK 17 ou mais novo. Instale o "Temurin 21 JDK" em adoptium.net e rode este arquivo de novo.
 exit /b 1
 :jdk_ok
-for %%a in ("!JAVAC!\..\..") do set "JAVA_HOME=%%~fa"
+set "JAVA_HOME=!JDKHOME!"
 set "PATH=!JAVA_HOME!\bin;!PATH!"
 echo [ok] Java JDK: !JAVA_HOME!
 exit /b 0
 
 :find_javac
 set "JAVAC="
+set "JDKHOME="
 if defined JAVA_HOME call :try_javac "%JAVA_HOME%\bin\javac.exe"
 for /f "delims=" %%i in ('where javac 2^>nul') do call :try_javac "%%i"
 for /d %%d in ("C:\Program Files\Eclipse Adoptium\jdk-*" "C:\Program Files\Java\jdk*" "C:\Program Files\Microsoft\jdk-*") do call :try_javac "%%~d\bin\javac.exe"
 exit /b 0
 
-rem Aceita o javac se for da versao 17 ou mais nova (o servidor precisa disso).
+rem Aceita o javac se for da versao 17 ou mais nova (o servidor precisa disso) e descobre a pasta
+rem real do JDK perguntando ao proprio Java: o javac achado pode ser so um atalho (ex.: a pasta
+rem "Common Files\Oracle\Java\javapath"), que nao serve como JAVA_HOME.
 :try_javac
 if defined JAVAC exit /b 0
 if not exist "%~1" exit /b 0
@@ -174,7 +186,16 @@ for /f "tokens=2" %%v in ('call "%~1" -version 2^>^&1') do set "JV=%%v"
 if not defined JV exit /b 0
 for /f "delims=." %%m in ("!JV!") do set "JMAJ=%%m"
 if not defined JMAJ exit /b 0
-if !JMAJ! GEQ 17 set "JAVAC=%~1"
+if !JMAJ! LSS 17 exit /b 0
+if not exist "%~dp1java.exe" exit /b 0
+set "CAND="
+for /f "tokens=2 delims==" %%h in ('call "%~dp1java.exe" -XshowSettings:properties -version 2^>^&1 ^| findstr /c:"java.home"') do set "CAND=%%h"
+if not defined CAND exit /b 0
+for /f "tokens=*" %%t in ("!CAND!") do set "CAND=%%t"
+if not exist "!CAND!\bin\java.exe" exit /b 0
+if not exist "!CAND!\bin\javac.exe" exit /b 0
+set "JAVAC=%~1"
+set "JDKHOME=!CAND!"
 exit /b 0
 
 rem :repo <pasta> <url>  -- clona na branch do jogo ou atualiza.
