@@ -76,7 +76,7 @@ export default function Soldier({ id, name, team, weapon, hasBomb, carryingFlag,
   const rig = useMemo(() => {
     const model = cloneSkinned(gltf.scene) as THREE.Group;
     model.scale.setScalar(SCALE);
-    model.rotation.y = Math.PI; // the Mixamo model faces +Z; our characters face -Z
+    // The model already faces -Z, the same forward as our cameras and the server's yaw.
     model.traverse(o => {
       const mesh = o as THREE.SkinnedMesh;
       if (mesh.isMesh) {
