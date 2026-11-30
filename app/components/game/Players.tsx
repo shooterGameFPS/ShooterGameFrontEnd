@@ -8,7 +8,7 @@ import { playFootstep } from '../../lib/audio';
 import { local } from '../../lib/local';
 import { playerIndex, useGame } from '../../lib/store';
 import type { Team } from '../../lib/types';
-import PlayerModel, { type ModelState } from './PlayerModel';
+import Soldier, { type SoldierState } from './Soldier';
 
 /** Smoothed positions of every rendered player, shared with the minimap and local raycasts. */
 export const rendered = new Map<string, { x: number; y: number; z: number; yaw: number; crouching: boolean; alive: boolean }>();
@@ -28,7 +28,7 @@ function Avatar({ id, isLocal }: { id: string; isLocal: boolean }) {
   const myTeam = useGame(s => s.me?.team ?? 'NONE');
   const teamMode = useGame(s => s.room?.mode !== 'DM');
   const group = useRef<THREE.Group>(null);
-  const model = useRef<ModelState>({ anim: 'IDLE', crouching: false, pitch: 0, spawnProtected: false });
+  const model = useRef<SoldierState>({ anim: 'IDLE', crouching: false, pitch: 0, speed: 0, spawnProtected: false });
   const step = useRef({ acc: 0, x: 0, z: 0 });
   const camPos = useRef(new THREE.Vector3());
 
@@ -61,6 +61,7 @@ function Avatar({ id, isLocal }: { id: string; isLocal: boolean }) {
     model.current.crouching = isLocal ? local.crouching : p.crouching;
     model.current.pitch = isLocal ? local.pitch : p.pitch;
     model.current.spawnProtected = p.spawnProtected;
+    model.current.speed = isLocal ? local.speed : 0;
 
     rendered.set(id, { x: g.position.x, y: g.position.y, z: g.position.z, yaw: g.rotation.y, crouching: model.current.crouching, alive: p.alive });
 
@@ -82,7 +83,7 @@ function Avatar({ id, isLocal }: { id: string; isLocal: boolean }) {
   const showName = !isLocal && alive === 'true' && teamMode && team === myTeam;
   return (
     <group ref={group} rotation-order="YXZ">
-      <PlayerModel
+      <Soldier
         id={id}
         name={name}
         team={team as Team}

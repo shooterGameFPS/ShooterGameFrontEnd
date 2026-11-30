@@ -6,7 +6,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
 export function Panel({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <div className={`rounded-2xl border border-white/10 bg-zinc-900/80 shadow-2xl backdrop-blur-md ${className}`}>
+    <div className={`rounded-xl border border-white/10 bg-zinc-950/70 shadow-2xl backdrop-blur-xl ${className}`}>
       {children}
     </div>
   );
@@ -51,15 +51,9 @@ export function TeamDot({ team }: { team: string }) {
 
 export function Backdrop({ children }: { children: ReactNode }) {
   return (
-    <div className="relative flex min-h-screen w-full items-center justify-center overflow-auto bg-zinc-950 px-4 py-10 text-zinc-100">
-      <div
-        className="pointer-events-none absolute inset-0 opacity-[0.07]"
-        style={{
-          backgroundImage: 'linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)',
-          backgroundSize: '48px 48px',
-        }}
-      />
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(251,191,36,0.12),transparent_60%)]" />
+    <div className="relative flex min-h-screen w-full items-center justify-center overflow-auto px-4 py-10 text-zinc-100">
+      <div className="pointer-events-none fixed inset-0 bg-gradient-to-b from-black/55 via-black/35 to-black/80" />
+      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_center,transparent_30%,rgba(0,0,0,0.55)_100%)]" />
       <div className="relative w-full">{children}</div>
     </div>
   );
@@ -67,9 +61,9 @@ export function Backdrop({ children }: { children: ReactNode }) {
 
 export function Logo({ small = false }: { small?: boolean }) {
   return (
-    <div className={`select-none font-black tracking-tight ${small ? 'text-2xl' : 'text-5xl sm:text-6xl'}`}>
-      <span className="text-amber-400">OUT</span>POST
-      {!small && <div className="mt-1 text-xs font-semibold tracking-[0.4em] text-zinc-400">TACTICAL ARENA SHOOTER</div>}
+    <div className={`select-none font-black uppercase tracking-[0.12em] drop-shadow-[0_4px_24px_rgba(0,0,0,0.8)] ${small ? 'text-2xl' : 'text-6xl sm:text-7xl'}`}>
+      <span className="text-amber-400">Out</span>post
+      {!small && <div className="mt-2 text-xs font-semibold tracking-[0.55em] text-zinc-300">Tactical Shooter · Village Ruins</div>}
     </div>
   );
 }

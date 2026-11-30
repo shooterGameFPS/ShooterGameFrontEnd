@@ -107,6 +107,34 @@ export function raycastWorld(map: GameMap, ox: number, oy: number, oz: number, d
   return best;
 }
 
+/** Like raycastWorld, but also returns the surface normal of the hit. */
+export function raycastWorldNormal(map: GameMap, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number) {
+  let best = maxT;
+  let hit: Box | null = null;
+  for (const b of map.boxes) {
+    const t = rayAabb(ox, oy, oz, dx, dy, dz, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, best);
+    if (t >= 0 && t < best) {
+      best = t;
+      hit = b;
+    }
+  }
+  let normal: [number, number, number] = [0, 1, 0];
+  if (dy < -1e-6) {
+    const tFloor = -oy / dy;
+    if (tFloor >= 0 && tFloor < best) return { t: tFloor, normal, hit: true };
+  }
+  if (!hit) return { t: best, normal, hit: false };
+  const px = ox + dx * best, py = oy + dy * best, pz = oz + dz * best;
+  const faces: [number, [number, number, number]][] = [
+    [Math.abs(px - hit.minX), [-1, 0, 0]], [Math.abs(px - hit.maxX), [1, 0, 0]],
+    [Math.abs(py - hit.minY), [0, -1, 0]], [Math.abs(py - hit.maxY), [0, 1, 0]],
+    [Math.abs(pz - hit.minZ), [0, 0, -1]], [Math.abs(pz - hit.maxZ), [0, 0, 1]],
+  ];
+  faces.sort((a, b) => a[0] - b[0]);
+  normal = faces[0][1];
+  return { t: best, normal, hit: true };
+}
+
 export function lineOfSight(map: GameMap, ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
   const dx = bx - ax, dy = by - ay, dz = bz - az;
   const len = Math.hypot(dx, dy, dz);

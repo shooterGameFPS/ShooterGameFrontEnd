@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { addExplosion, addImpact, addTracer, effects } from './effects';
+import { addExplosion, addFlash, addImpact, addTracer, effects } from './effects';
+import { raycastWorldNormal } from './physics';
 import { local } from './local';
 import {
   announce, pushChat, pushDamage, pushFeed, showHitmarker, toast, useGame, weaponDef,
@@ -161,11 +162,19 @@ function onShot(shot: ShotData) {
   const [ox, oy, oz] = shot.origin;
   tmpFrom.set(ox, oy - 0.15, oz);
   if (weapon) playShot(weapon.category, tmpFrom);
+  const map = useGame.getState().config?.map;
   if (weapon?.category !== 'MELEE') {
+    addFlash(tmpFrom);
     for (const [x, y, z, kind] of shot.ends) {
       tmpTo.set(x, y, z);
       addTracer(tmpFrom, tmpTo);
-      if (kind !== 0) addImpact(tmpTo, kind === 1);
+      if (kind === 1) addImpact(tmpTo, true);
+      else if (kind === 2 && map) {
+        const dx = x - ox, dy = y - oy, dz = z - oz;
+        const len = Math.hypot(dx, dy, dz) || 1;
+        const hit = raycastWorldNormal(map, ox, oy, oz, dx / len, dy / len, dz / len, len + 0.5);
+        addImpact(tmpTo, false, new THREE.Vector3(...hit.normal));
+      }
     }
   }
   for (const hit of shot.hits) {

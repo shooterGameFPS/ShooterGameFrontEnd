@@ -64,6 +64,23 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
         </div>
         <div className="grid gap-8 md:grid-cols-2">
           <div className="flex flex-col gap-4">
+            <div>
+              <Label>Graphics quality</Label>
+              <div className="grid grid-cols-4 gap-1">
+                {(['low', 'medium', 'high', 'ultra'] as const).map(q => (
+                  <button
+                    key={q}
+                    onClick={() => updateSettings({ quality: q })}
+                    className={`rounded-md border px-2 py-1.5 text-xs font-semibold uppercase tracking-wider ${
+                      settings.quality === q ? 'border-amber-400 bg-amber-400/15 text-amber-200' : 'border-white/10 bg-black/40 text-zinc-300 hover:bg-white/10'
+                    }`}
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1 text-[11px] text-zinc-500">Shadows, ambient occlusion, bloom, anti-aliasing and resolution.</p>
+            </div>
             <Slider label="Mouse sensitivity" value={settings.sensitivity} min={0.1} max={4} step={0.05} format={v => v.toFixed(2)} onChange={v => updateSettings({ sensitivity: v })} />
             <Slider label="Field of view" value={settings.fov} min={60} max={110} step={1} format={v => `${v}°`} onChange={v => updateSettings({ fov: v })} />
             <Slider label="Volume" value={settings.volume} min={0} max={1} step={0.05} format={v => `${Math.round(v * 100)}%`} onChange={v => updateSettings({ volume: v })} />

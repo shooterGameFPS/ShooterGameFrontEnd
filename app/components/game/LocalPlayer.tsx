@@ -6,12 +6,12 @@ import * as THREE from 'three';
 import {
   playEmpty, playFootstep, playJumpLand, playReload, playShot, setListener, unlockAudio,
 } from '../../lib/audio';
-import { addImpact, addTracer, effects } from '../../lib/effects';
+import { addFlash, addImpact, addTracer, effects } from '../../lib/effects';
 import { eyeHeight, keys, local, resetLocal } from '../../lib/local';
 import { net } from '../../lib/net';
 import {
   BASE_SPEED, CROUCH_HEIGHT, GRAVITY, JUMP_SPEED, STAND_HEIGHT, blockingTop, direction, groundAt, moveHorizontal,
-  rayAabb, raycastWorld,
+  rayAabb, raycastWorld, raycastWorldNormal,
 } from '../../lib/physics';
 import { playerIndex, useGame, weaponDef } from '../../lib/store';
 import type { GameMap, PlayerView, RoomState } from '../../lib/types';
@@ -123,13 +123,19 @@ export default function LocalPlayer({ map }: { map: GameMap }) {
         local.triggerHeld = true;
       } else if (e.button === 2) {
         const def = weaponDef(me?.weapon);
-        if (def?.scope && me?.alive && me.reloadLeft === 0) local.scoped = !local.scoped;
+        if (def?.scope) {
+          if (me?.alive && me.reloadLeft === 0) local.scoped = !local.scoped;
+        } else if (def && def.category !== 'MELEE') {
+          local.ads = true;
+        }
       }
     };
     const onMouseUp = (e: MouseEvent) => {
       if (e.button === 0) {
         local.triggerHeld = false;
         local.triggerConsumed = false;
+      } else if (e.button === 2) {
+        local.ads = false;
       }
     };
     const onWheel = (e: WheelEvent) => {
@@ -200,7 +206,7 @@ export default function LocalPlayer({ map }: { map: GameMap }) {
       if (wantCrouch) local.crouching = true;
       else if (local.crouching && blockingTop(map, p.x, p.y, p.z, STAND_HEIGHT) === null) local.crouching = false;
       local.crouchBlend += ((local.crouching ? 1 : 0) - local.crouchBlend) * Math.min(1, dt * 12);
-      local.sprinting = canMove && keys.has(kb.sprint) && !local.crouching && fz < 0 && !local.scoped;
+      local.sprinting = canMove && keys.has(kb.sprint) && !local.crouching && fz < 0 && !local.scoped && !local.ads;
 
       const len = Math.hypot(fx, fz);
       if (len > 0) {
@@ -211,7 +217,7 @@ export default function LocalPlayer({ map }: { map: GameMap }) {
       const wx = fx * cos + fz * sin;
       const wz = -fx * sin + fz * cos;
       const speed = BASE_SPEED * (weapon?.speedMultiplier ?? 1) * (local.sprinting ? 1.3 : 1)
-        * (local.crouching ? 0.5 : 1) * (local.scoped ? 0.55 : 1);
+        * (local.crouching ? 0.5 : 1) * (local.scoped ? 0.55 : 1) * (1 - local.adsBlend * 0.4);
       const accel = local.grounded ? 14 : 2.5;
       const v = local.velocity;
       v.x += (wx * speed - v.x) * Math.min(1, accel * dt);
@@ -313,6 +319,8 @@ export default function LocalPlayer({ map }: { map: GameMap }) {
       local.lastServerWeapon = me.weapon ?? '';
     }
     if (me.reloadLeft > 0) local.scoped = false;
+    const canAds = local.ads && me.alive && me.reloadLeft === 0 && !local.sprinting && weapon?.category !== 'MELEE' && !weapon?.scope;
+    local.adsBlend += ((canAds ? 1 : 0) - local.adsBlend) * Math.min(1, dt * 14);
 
     // ------------------------------------------------ shooting
     const eyeY = p.y + eyeHeight(local.crouchBlend);
@@ -320,7 +328,7 @@ export default function LocalPlayer({ map }: { map: GameMap }) {
       local.spread = computeSpread({
         weapon, speed: local.speed, grounded: local.grounded, crouching: local.crouching, scoped: local.scoped,
         sprayCount: local.sprayCount,
-      });
+      }) * (1 - local.adsBlend * 0.55);
     }
     const combat = room.phase === 'LIVE' || room.phase === 'ROUND_END';
     const canShoot = me.alive && combat && weapon && locked && !typing && !ui.buyOpen && local.interacting === null
@@ -371,7 +379,7 @@ export default function LocalPlayer({ map }: { map: GameMap }) {
     } else {
       deathCamera(camera, room, me, map, dt, tmp);
     }
-    const targetFov = weapon?.scope && local.scoped && me.alive ? 20 : settings.fov;
+    const targetFov = weapon?.scope && local.scoped && me.alive ? 20 : settings.fov * (1 - local.adsBlend * 0.22);
     if (Math.abs(cam.fov - targetFov) > 0.05) {
       cam.fov += (targetFov - cam.fov) * Math.min(1, dt * 18);
       cam.updateProjectionMatrix();
@@ -420,20 +428,26 @@ function fire(map: GameMap, me: PlayerView, weapon: NonNullable<ReturnType<typeo
 
   playShot(weapon.category);
   effects.localMuzzleAt = now;
+  effects.localShots++;
   if (weapon.category !== 'MELEE') {
     // Tracers start at the gun, not the eye.
     const right: [number, number, number] = [Math.cos(aimYaw), 0, -Math.sin(aimYaw)];
+    const side = 0.14 * (1 - local.adsBlend);
+    const drop = 0.13 - local.adsBlend * 0.08;
     const from = new THREE.Vector3(
-      p.x + base[0] * 0.6 + right[0] * 0.18,
-      eyeY + base[1] * 0.6 - 0.14,
-      p.z + base[2] * 0.6 + right[2] * 0.18,
+      p.x + base[0] * 0.85 + right[0] * side,
+      eyeY + base[1] * 0.85 - drop,
+      p.z + base[2] * 0.85 + right[2] * side,
     );
+    addFlash(from);
+    const maxT = Math.min(weapon.maxRange, 120);
     for (const d of dirs) {
-      const wallT = raycastWorld(map, p.x, eyeY, p.z, d[0], d[1], d[2], Math.min(weapon.maxRange, 90));
-      const t = rayPlayers(me.id, p.x, eyeY, p.z, d, wallT);
+      const world = raycastWorldNormal(map, p.x, eyeY, p.z, d[0], d[1], d[2], maxT);
+      const t = rayPlayers(me.id, p.x, eyeY, p.z, d, world.t);
       const end = new THREE.Vector3(p.x + d[0] * t, eyeY + d[1] * t, p.z + d[2] * t);
       addTracer(from, end);
-      if (t < Math.min(weapon.maxRange, 90) - 0.01) addImpact(end, t < wallT);
+      const hitPlayer = t < world.t;
+      if (hitPlayer || world.hit) addImpact(end, hitPlayer, new THREE.Vector3(...world.normal));
     }
   }
 
@@ -445,6 +459,7 @@ function fire(map: GameMap, me: PlayerView, weapon: NonNullable<ReturnType<typeo
   local.punchPitch += weapon.recoil * 0.01;
   local.sprayCount++;
   if (weapon.scope) local.scoped = false;
+  if (local.adsBlend > 0.5) local.punchPitch *= 0.6;
 }
 
 function deathCamera(camera: THREE.Camera, room: RoomState, me: PlayerView, map: GameMap, dt: number,

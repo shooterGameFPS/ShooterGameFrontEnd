@@ -28,6 +28,9 @@ export const local = {
   triggerHeld: false,
   triggerConsumed: false,
   scoped: false,
+  /** Aiming down sights (non-scoped weapons). */
+  ads: false,
+  adsBlend: 0,
   /** Current spread in radians, read by the crosshair. */
   spread: 0,
 
@@ -49,6 +52,7 @@ export function resetLocal() {
   local.punchYaw = 0;
   local.triggerHeld = false;
   local.scoped = false;
+  local.ads = false;
   local.interacting = null;
   local.teleportSeq = -1;
   local.predictedMagazine = -1;
