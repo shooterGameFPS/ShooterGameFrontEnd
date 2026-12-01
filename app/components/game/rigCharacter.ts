@@ -325,28 +325,98 @@ function confineArmWeights(root: THREE.Object3D, bones: THREE.Bone[], geometry: 
 }
 
 /**
- * Some characters are modelled with the hands touching the coat, fusing the two surfaces. Those
- * triangles join a vertex that follows the hand to one that stays on the hip and would stretch
- * into a long sheet whenever the arm lifts, so they are dropped (at rest they are hidden anyway).
+ * Some characters are modelled with the arms touching the coat, fusing the two surfaces. Below the
+ * armpit each vertex is made to follow either the arm or the body entirely (blended weights there
+ * stretch into long sheets when the arm lifts a weapon), and the triangles joining the two are
+ * dropped: at rest they are hidden against the body anyway.
  */
 function cutArmBridges(root: THREE.Object3D, bones: THREE.Bone[], geometry: THREE.BufferGeometry, skinIndex: Uint16Array, skinWeight: Float32Array) {
-  const isArm = bones.map(b => /(Left|Right)(ForeArm|Hand)/.test(b.name));
+  const isArm = bones.map(b => /(Left|Right)(Arm|ForeArm|Hand)/.test(b.name));
+  const hips = bones.findIndex(b => b.name === 'mixamorigHips');
+  const spine = bones.findIndex(b => b.name === 'mixamorigSpine1');
   const shoulderY = (root.getObjectByName('mixamorigLeftArm') as THREE.Bone).getWorldPosition(new THREE.Vector3()).y;
+  const cutY = shoulderY - 0.18;
   const pos = geometry.attributes.position as THREE.BufferAttribute;
-  const arm = new Float32Array(pos.count);
+  const onArm = new Uint8Array(pos.count);
   for (let i = 0; i < pos.count; i++) {
-    for (let c = 0; c < 4; c++) if (isArm[skinIndex[i * 4 + c]]) arm[i] += skinWeight[i * 4 + c];
+    let arm = 0;
+    for (let c = 0; c < 4; c++) if (isArm[skinIndex[i * 4 + c]]) arm += skinWeight[i * 4 + c];
+    onArm[i] = arm >= 0.5 ? 1 : 0;
+    if (pos.getY(i) >= cutY || arm < 1e-4 || arm > 1 - 1e-4) continue;
+    // Keep only one side's influences and renormalise them.
+    const keepArm = onArm[i] === 1;
+    let total = 0;
+    for (let c = 0; c < 4; c++) {
+      const k = i * 4 + c;
+      if (isArm[skinIndex[k]] !== keepArm) skinWeight[k] = 0;
+      total += skinWeight[k];
+    }
+    if (total > 1e-4) {
+      for (let c = 0; c < 4; c++) skinWeight[i * 4 + c] /= total;
+    } else {
+      skinIndex[i * 4] = pos.getY(i) > 1.05 ? spine : hips;
+      skinWeight[i * 4] = 1;
+    }
   }
   const index = geometry.index ? Array.from(geometry.index.array as ArrayLike<number>) : Array.from({ length: pos.count }, (_, i) => i);
   const kept: number[] = [];
+  const touched = new Uint8Array(pos.count);
   for (let t = 0; t < index.length; t += 3) {
     const tri = [index[t], index[t + 1], index[t + 2]];
-    const hi = Math.max(...tri.map(v => arm[v]));
-    const loV = tri.reduce((a, v) => (arm[v] < arm[a] ? v : a), tri[0]);
-    const bridge = hi > 0.85 && arm[loV] < 0.15 && pos.getY(loV) < shoulderY - 0.3;
-    if (!bridge) kept.push(...tri);
+    const mixed = onArm[tri[0]] !== onArm[tri[1]] || onArm[tri[0]] !== onArm[tri[2]];
+    const low = tri.some(v => pos.getY(v) < cutY);
+    if (mixed && low) tri.forEach(v => (touched[v] = 1));
+    else kept.push(...tri);
   }
-  geometry.setIndex(kept);
+  geometry.setIndex(dropSmallIslands(pos, kept, touched));
+}
+
+/**
+ * The cut can leave small islands behind, e.g. fingertips that touched the coat stuck on the hip,
+ * or a scrap of coat following the hand. Removes the pieces next to the cut that are small.
+ * Vertices are welded by position first, since UV seams split the mesh into separate vertices.
+ */
+function dropSmallIslands(pos: THREE.BufferAttribute, index: number[], touched: Uint8Array, maxTriangles = 80): number[] {
+  const weld = new Map<string, number>();
+  const id = new Int32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {
+    const key = `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`;
+    let w = weld.get(key);
+    if (w === undefined) {
+      w = weld.size;
+      weld.set(key, w);
+    }
+    id[i] = w;
+  }
+  const parent = Array.from({ length: weld.size }, (_, i) => i);
+  const find = (a: number): number => {
+    while (parent[a] !== a) {
+      parent[a] = parent[parent[a]];
+      a = parent[a];
+    }
+    return a;
+  };
+  for (let t = 0; t < index.length; t += 3) {
+    const a = find(id[index[t]]);
+    parent[find(id[index[t + 1]])] = a;
+    parent[find(id[index[t + 2]])] = a;
+  }
+  const touchedWeld = new Set<number>();
+  touched.forEach((v, i) => v && touchedWeld.add(id[i]));
+  const size = new Map<number, number>();
+  const nearCut = new Set<number>();
+  for (let t = 0; t < index.length; t += 3) {
+    const root = find(id[index[t]]);
+    size.set(root, (size.get(root) ?? 0) + 1);
+    if ([0, 1, 2].some(c => touchedWeld.has(id[index[t + c]]))) nearCut.add(root);
+  }
+  const result: number[] = [];
+  for (let t = 0; t < index.length; t += 3) {
+    const root = find(id[index[t]]);
+    if (nearCut.has(root) && (size.get(root) ?? 0) <= maxTriangles) continue;
+    result.push(index[t], index[t + 1], index[t + 2]);
+  }
+  return result;
 }
 
 function getRig(skin: CharacterSkin, reference: THREE.Object3D, target: THREE.Object3D) {

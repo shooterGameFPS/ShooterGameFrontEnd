@@ -6,7 +6,7 @@ import {
   BloomEffect, BrightnessContrastEffect, ClearPass, EffectComposer, EffectPass, HueSaturationEffect, NoiseEffect,
   BlendFunction, RenderPass, SMAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect,
 } from 'postprocessing';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { QUALITY, type GraphicsQuality } from '../../lib/settings';
 import { viewmodel } from './viewmodelScene';
@@ -59,7 +59,18 @@ export default function PostFX({ quality, withViewModel }: { quality: GraphicsQu
     composer.setSize(size.width, size.height);
   }, [composer, size]);
 
-  useEffect(() => () => composer.dispose(), [composer]);
+  // Dispose only when the composer is really gone: React (StrictMode in development) may run this
+  // cleanup and then remount with the same composer, and dispose() empties its pass list.
+  const live = useRef<unknown>(null);
+  useEffect(() => {
+    live.current = composer;
+    return () => {
+      live.current = null;
+      setTimeout(() => {
+        if (live.current !== composer) composer.dispose();
+      }, 0);
+    };
+  }, [composer]);
 
   useFrame((_, delta) => {
     gl.toneMappingExposure = 1.05;

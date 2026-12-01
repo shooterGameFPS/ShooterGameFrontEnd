@@ -140,10 +140,7 @@ export default function Soldier({ id, skin, name, team, weapon, hasBomb, carryin
     const mixer = new THREE.AnimationMixer(model);
     const clip = (n: string) => gltf.animations.find(a => a.name === n)!;
     const actions = { idle: mixer.clipAction(clip('Idle')), walk: mixer.clipAction(clip('Walk')), run: mixer.clipAction(clip('Run')) };
-    Object.values(actions).forEach(a => {
-      a.play();
-      a.setEffectiveWeight(0);
-    });
+    Object.values(actions).forEach(a => a.setEffectiveWeight(0));
     actions.idle.setEffectiveWeight(1);
     // Every bone, with a slot for its animated (pre-procedural) pose. AnimationMixer only writes a
     // bone when the sampled value changes, so procedural edits must be undone before each update
@@ -167,8 +164,13 @@ export default function Soldier({ id, skin, name, team, weapon, hasBomb, carryin
     gunHolder.add(gun.group);
   }, [gun, gunHolder]);
 
-  useEffect(() => () => {
-    rig.mixer.stopAllAction();
+  // Started here rather than when the rig is built: React (StrictMode in development) may unmount
+  // and remount the component with the same rig, and the cleanup stops every action.
+  useEffect(() => {
+    Object.values(rig.actions).forEach(a => a.play());
+    return () => {
+      rig.mixer.stopAllAction();
+    };
   }, [rig]);
 
   useFrame(({ clock }, dt) => {
