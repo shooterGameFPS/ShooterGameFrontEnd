@@ -11,7 +11,7 @@ import { buildGun, gunMaterials, isTwoHanded } from './guns';
 import { flashTexture } from './sprites';
 import { skinFor } from '../../lib/skins';
 import { riggedArms, SKIN_URLS } from './rigCharacter';
-import { SOLDIER_URL, applyPole, solveArm } from './Soldier';
+import { SOLDIER_URL, gripWeapon, handAxes } from './Soldier';
 import { viewmodel } from './viewmodelScene';
 
 interface Casing { mesh: THREE.Mesh; vel: THREE.Vector3; spin: THREE.Vector3; born: number }
@@ -22,6 +22,15 @@ function GunRig() {
   const rig = useRef<THREE.Group>(null);
   const flash = useRef<THREE.Sprite>(null);
   const spec = useMemo(() => buildGun(weapon), [weapon]);
+  // Parts entirely behind the grip (the stock): while aiming they sit right under the eye and would
+  // fill the bottom of the screen, as the cheek hides them in reality.
+  const stock = useMemo(() => spec.group.children.filter(c => {
+    const geometry = (c as THREE.Mesh).geometry;
+    if (!geometry) return false;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    c.updateMatrix();
+    return new THREE.Box3().copy(geometry.boundingBox!).applyMatrix4(c.matrix).min.z > 0.1;
+  }), [spec]);
   const twoHanded = isTwoHanded(weapon);
   const isKnife = weapon === 'KNIFE';
   const motion = useRef({ swayX: 0, swayY: 0, lastYaw: 0, lastPitch: 0, drawAt: 0, weapon: '' as string | null, shots: 0 });
@@ -36,17 +45,24 @@ function GunRig() {
     model.updateWorldMatrix(true, true);
     const bone = (n: string) => model.getObjectByName(`mixamorig${n}`) as THREE.Bone;
     const head = bone('Head').getWorldPosition(new THREE.Vector3());
-    model.position.set(-head.x, -head.y - 0.07, -head.z + 0.12);
+    // Eyes at the camera; the shoulders sit a little lower than the head bone alone suggests so the
+    // forearms rise from the bottom of the screen instead of crossing the view.
+    // Only forearms and hands are drawn, so the shoulders can sit level with the eyes: that lets
+    // the hands reach a rifle's handguard held out in front.
+    model.position.set(-head.x, -head.y - 0.11, -head.z);
     model.updateWorldMatrix(true, true);
     const bones = {
       rArm: bone('RightArm'), rFore: bone('RightForeArm'), rHand: bone('RightHand'),
       lArm: bone('LeftArm'), lFore: bone('LeftForeArm'), lHand: bone('LeftHand'),
     };
+    // A touch longer arms than the third-person body: first-person weapons are held further out.
+    [bones.rFore, bones.rHand, bones.lFore, bones.lHand].forEach(b => b.position.multiplyScalar(1.1));
     const fingers = (side: string) => ['Index', 'Middle', 'Ring', 'Pinky']
       .flatMap(f => [1, 2, 3].map(j => bone(`${side}Hand${f}${j}`))).filter(Boolean);
     const armBones = [bones.rArm, bones.rFore, bones.rHand, bones.lArm, bones.lFore, bones.lHand];
     const rest = armBones.map(b => b.quaternion.clone());
-    return { model, bones, armBones, rest, right: fingers('Right'), left: fingers('Left') };
+    const axes = { Left: handAxes(model, 'Left'), Right: handAxes(model, 'Right') };
+    return { model, bones, armBones, rest, axes, right: fingers('Right'), left: fingers('Left') };
   }, [skin, soldier, character]);
 
   const casings = useMemo(() => {
@@ -99,9 +115,12 @@ function GunRig() {
 
     const hip = isKnife ? new THREE.Vector3(0.21, -0.23, -0.44)
       : twoHanded ? new THREE.Vector3(0.155, -0.175, -0.2) : new THREE.Vector3(0.16, -0.17, -0.44);
-    const adsDist = weapon === 'AK47' ? 0.3 : twoHanded ? 0.13 : 0.36;
+    // Distance from the eye to the rear sight when aiming: far enough that the receiver and the
+    // shooting hand stay small below the sight line, with the grip itself at least 28 cm out.
+    const adsDist = twoHanded ? Math.max(0.25, 0.28 - spec.sightBack) : 0.5;
     const aim = new THREE.Vector3(0, -spec.sightHeight, -adsDist - spec.sightBack);
     const base = hip.lerp(aim, ads);
+    for (const part of stock) part.visible = ads < 0.6;
     g.position.set(
       base.x + bobX - m.swayX * swayScale,
       base.y + bobY + breathe + m.swayY * swayScale - reload * 0.1 - draw * 0.25 - sprint * 0.04,
@@ -121,16 +140,16 @@ function GunRig() {
     body.model.visible = g.visible;
     body.model.updateWorldMatrix(true, true);
     g.updateMatrixWorld(true);
-    const rH = spec.rightHand.clone().applyMatrix4(g.matrixWorld);
-    solveArm(body.bones.rArm, body.bones.rFore, body.bones.rHand, rH);
-    applyPole(body.bones.rArm, body.bones.rFore, body.bones.rHand, new THREE.Vector3(0.7, -1, 0.35));
-    solveArm(body.bones.rArm, body.bones.rFore, body.bones.rHand, rH);
-    if (!isKnife && spec.leftHand) {
-      const lH = spec.leftHand.clone().applyMatrix4(g.matrixWorld);
-      solveArm(body.bones.lArm, body.bones.lFore, body.bones.lHand, lH);
-      applyPole(body.bones.lArm, body.bones.lFore, body.bones.lHand, new THREE.Vector3(-0.6, -1, 0.3));
-      solveArm(body.bones.lArm, body.bones.lFore, body.bones.lHand, lH);
-    }
+    // Elbows down and out (more so when aiming) so the forearms come up from the screen's corners.
+    gripWeapon({
+      bones: body.bones, axes: body.axes, holder: g, scale: 0.95,
+      kind: isKnife ? 'knife' : twoHanded ? 'rifle' : 'pistol',
+      rightHand: spec.rightHand,
+      // Support hand on the near part of the handguard, where the arm can reach.
+      leftHand: spec.leftHand && twoHanded ? spec.leftHand.clone().setZ(Math.max(spec.leftHand.z, -0.3)) : spec.leftHand,
+      rightPole: new THREE.Vector3(0.6, -1, 0.3 - ads * 0.2),
+      leftPole: new THREE.Vector3(-0.6, -1, 0.3 - ads * 0.2),
+    });
     for (const f of body.right) f.rotation.z = -0.95;
     for (const f of body.left) f.rotation.z = isKnife ? 0 : 0.95;
 

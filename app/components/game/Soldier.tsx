@@ -97,6 +97,100 @@ export function applyPole(upper: THREE.Bone, lower: THREE.Bone, hand: THREE.Bone
   upper.updateWorldMatrix(true, true);
 }
 
+/** A hand's finger direction (wrist to middle knuckle) and palm normal, in the hand bone's space. */
+export interface HandAxes { finger: THREE.Vector3; palm: THREE.Vector3 }
+
+/** Reads a hand's axes from its finger bones, so it works whatever the skeleton's bone rolls are. */
+export function handAxes(root: THREE.Object3D, side: 'Left' | 'Right'): HandAxes {
+  const local = (n: string) => (root.getObjectByName(`mixamorig${side}Hand${n}`) as THREE.Object3D).position.clone();
+  const finger = local('Middle1').normalize();
+  const across = local('Index1').sub(local('Pinky1'));
+  // Right hand: (index - pinky) x finger points out of the palm; mirrored for the left hand.
+  const palm = side === 'Right' ? across.cross(finger) : finger.clone().cross(across);
+  palm.addScaledVector(finger, -palm.dot(finger)).normalize();
+  return { finger, palm };
+}
+
+const basisA = new THREE.Matrix4();
+const basisB = new THREE.Matrix4();
+const fw = new THREE.Vector3();
+const pw = new THREE.Vector3();
+const bw = new THREE.Vector3();
+
+/** Turns a hand so its fingers point along `finger` and its palm faces `palm` (world directions). */
+export function orientHand(hand: THREE.Bone, axes: HandAxes, finger: THREE.Vector3, palm: THREE.Vector3) {
+  fw.copy(finger).normalize();
+  pw.copy(palm).addScaledVector(fw, -palm.dot(fw)).normalize();
+  bw.crossVectors(fw, pw);
+  basisA.makeBasis(axes.finger, axes.palm, tmp.e.crossVectors(axes.finger, axes.palm));
+  basisB.makeBasis(fw, pw, bw);
+  basisB.multiply(basisA.transpose());
+  tmp.qa.setFromRotationMatrix(basisB);
+  (hand.parent as THREE.Object3D).getWorldQuaternion(tmp.qp);
+  hand.quaternion.copy(tmp.qp.invert().multiply(tmp.qa));
+  hand.updateWorldMatrix(false, true);
+}
+
+/** Wrist position that puts the palm centre on a grip, given the hand's world finger/palm directions. */
+export function wristFor(grip: THREE.Vector3, finger: THREE.Vector3, palm: THREE.Vector3, scale = 1) {
+  fw.copy(finger).normalize();
+  pw.copy(palm).addScaledVector(fw, -palm.dot(fw)).normalize();
+  return grip.clone().addScaledVector(fw, -0.065 * scale).addScaledVector(pw, -0.03 * scale);
+}
+
+/**
+ * How each hand holds each kind of weapon, in the weapon's space (forward -Z, up +Y, right +X):
+ * the direction the fingers point and the direction the palm faces.
+ */
+export const GRIPS = {
+  // Pistol grip (pistols and rifles): fingers forward around the grip, palm against its right side.
+  right: { finger: new THREE.Vector3(-0.15, -0.3, -1), palm: new THREE.Vector3(-1, 0, 0) },
+  // Rifle handguard: hand underneath, palm up, fingers wrapping the right side.
+  leftRifle: { finger: new THREE.Vector3(0.5, 0.15, -1), palm: new THREE.Vector3(0.2, 1, 0.1) },
+  // Pistol support hand wrapped over the shooting hand's fingers.
+  leftPistol: { finger: new THREE.Vector3(0.1, -0.35, -1), palm: new THREE.Vector3(1, 0.15, 0) },
+  // Knife in a hammer grip, blade forward: knuckles along the handle, thumb toward the blade.
+  knife: { finger: new THREE.Vector3(-0.35, -1, 0.1), palm: new THREE.Vector3(-1, 0.1, 0) },
+};
+
+interface ArmBones {
+  rArm: THREE.Bone; rFore: THREE.Bone; rHand: THREE.Bone;
+  lArm: THREE.Bone; lFore: THREE.Bone; lHand: THREE.Bone;
+}
+
+/**
+ * Puts both hands on a weapon: the arms reach (two-bone IK with the elbows toward the poles) so
+ * the palms sit on the grips, and each hand is turned to wrap its grip.
+ */
+export function gripWeapon(o: {
+  bones: ArmBones;
+  axes: { Left: HandAxes; Right: HandAxes };
+  holder: THREE.Object3D;
+  rightHand: THREE.Vector3;
+  leftHand: THREE.Vector3 | null;
+  kind: 'rifle' | 'pistol' | 'knife';
+  rightPole: THREE.Vector3;
+  leftPole: THREE.Vector3;
+  scale: number;
+}) {
+  const { bones, axes, holder, kind } = o;
+  const q = holder.getWorldQuaternion(new THREE.Quaternion());
+  const dir = (v: THREE.Vector3) => v.clone().applyQuaternion(q);
+  const reach = (upper: THREE.Bone, lower: THREE.Bone, hand: THREE.Bone, handAxes: HandAxes, point: THREE.Vector3,
+    grip: { finger: THREE.Vector3; palm: THREE.Vector3 }, pole: THREE.Vector3) => {
+    const finger = dir(grip.finger), palm = dir(grip.palm);
+    const wrist = wristFor(holder.localToWorld(point.clone()), finger, palm, o.scale);
+    solveArm(upper, lower, hand, wrist);
+    applyPole(upper, lower, hand, pole);
+    solveArm(upper, lower, hand, wrist);
+    orientHand(hand, handAxes, finger, palm);
+  };
+  reach(bones.rArm, bones.rFore, bones.rHand, axes.Right, o.rightHand, kind === 'knife' ? GRIPS.knife : GRIPS.right, o.rightPole);
+  if (kind !== 'knife' && o.leftHand) {
+    reach(bones.lArm, bones.lFore, bones.lHand, axes.Left, o.leftHand, kind === 'pistol' ? GRIPS.leftPistol : GRIPS.leftRifle, o.leftPole);
+  }
+}
+
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 
@@ -137,6 +231,7 @@ export default function Soldier({ id, skin, name, team, weapon, hasBomb, carryin
       left: FINGERS.flatMap(f => [1, 2, 3].map(j => bone(`LeftHand${f}${j}`))).filter(Boolean),
     };
     const hipsRestY = bones.hips.position.y;
+    const axes = { Left: handAxes(model, 'Left'), Right: handAxes(model, 'Right') };
     const mixer = new THREE.AnimationMixer(model);
     const clip = (n: string) => gltf.animations.find(a => a.name === n)!;
     const actions = { idle: mixer.clipAction(clip('Idle')), walk: mixer.clipAction(clip('Walk')), run: mixer.clipAction(clip('Run')) };
@@ -152,7 +247,7 @@ export default function Soldier({ id, skin, name, team, weapon, hasBomb, carryin
     const saved = allBones.map(b => ({ q: b.quaternion.clone(), p: b.position.clone() }));
     model.userData.mixer = mixer;
     return {
-      model, bones, fingers, hipsRestY, mixer, actions, weights: { idle: 1, walk: 0, run: 0 }, crouch: 0,
+      model, bones, fingers, axes, hipsRestY, mixer, actions, weights: { idle: 1, walk: 0, run: 0 }, crouch: 0,
       allBones, saved, hasSaved: false, air: 0, landing: 0, legYaw: 0, lastMuzzle: 0,
     };
   }, [gltf, character, skin]);
@@ -289,19 +384,15 @@ export default function Soldier({ id, skin, name, team, weapon, hasBomb, carryin
       gunHolder.updateWorldMatrix(true, true);
       g.updateWorldMatrix(true, true);
       const origin = g.getWorldPosition(new THREE.Vector3());
-      const right = gunHolder.localToWorld(tmp.e.copy(gun.rightHand)).clone();
       const rPole = kind === 'pistol' ? new THREE.Vector3(0.5, -1, 0.2) : new THREE.Vector3(0.9, -0.9, 0.35);
-      solveArm(bones.rArm, bones.rFore, bones.rHand, right);
-      applyPole(bones.rArm, bones.rFore, bones.rHand, g.localToWorld(rPole).sub(origin));
-      solveArm(bones.rArm, bones.rFore, bones.rHand, right);
-      if (kind !== 'knife' && gun.leftHand) {
-        const support = kind === 'rifle' ? gun.leftHand.clone().setZ(Math.max(gun.leftHand.z, -0.26)) : gun.leftHand.clone();
-        const left = gunHolder.localToWorld(tmp.e.copy(support)).clone();
-        const lPole = kind === 'pistol' ? new THREE.Vector3(-0.5, -1, 0.2) : new THREE.Vector3(-0.5, -1, 0.15);
-        solveArm(bones.lArm, bones.lFore, bones.lHand, left);
-        applyPole(bones.lArm, bones.lFore, bones.lHand, g.localToWorld(lPole).sub(origin));
-        solveArm(bones.lArm, bones.lFore, bones.lHand, left);
-      }
+      const lPole = kind === 'pistol' ? new THREE.Vector3(-0.5, -1, 0.2) : new THREE.Vector3(-0.5, -1, 0.15);
+      gripWeapon({
+        bones, axes: rig.axes, holder: gunHolder, kind, scale: SCALE,
+        rightHand: gun.rightHand,
+        leftHand: !gun.leftHand ? null : kind === 'rifle' ? gun.leftHand.clone().setZ(Math.max(gun.leftHand.z, -0.26)) : gun.leftHand,
+        rightPole: g.localToWorld(rPole).sub(origin),
+        leftPole: g.localToWorld(lPole).sub(origin.clone()),
+      });
       for (const f of rig.fingers.right) f.rotation.z = -0.9;
       if (kind !== 'knife') for (const f of rig.fingers.left) f.rotation.z = 0.9;
 

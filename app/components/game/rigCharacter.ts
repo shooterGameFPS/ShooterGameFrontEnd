@@ -237,7 +237,8 @@ function buildRig(reference: THREE.Object3D, target: THREE.Object3D): Rigged {
 
   // glTF defaults to fully metallic when unspecified; these are cloth and leather.
   const src = (Array.isArray(tm.material) ? tm.material[0] : tm.material) as THREE.MeshStandardMaterial;
-  const material = new THREE.MeshStandardMaterial({ map: src.map ?? null, metalness: 0.05, roughness: 0.82 });
+  // Double-sided: where the mesh was cut between hand and body, the inside shows instead of a hole.
+  const material = new THREE.MeshStandardMaterial({ map: src.map ?? null, metalness: 0.05, roughness: 0.82, side: THREE.DoubleSide });
   if (material.map) material.map.colorSpace = THREE.SRGBColorSpace;
 
   return { geometry, material, boneNames: rm.skeleton.bones.map(b => b.name), fit };
@@ -325,30 +326,27 @@ function confineArmWeights(root: THREE.Object3D, bones: THREE.Bone[], geometry: 
 }
 
 /**
- * Some characters are modelled with the arms touching the coat, fusing the two surfaces. Below the
- * armpit each vertex is made to follow either the arm or the body entirely (blended weights there
- * stretch into long sheets when the arm lifts a weapon), and the triangles joining the two are
- * dropped: at rest they are hidden against the body anyway.
+ * Some characters are modelled with the hands touching the coat, fusing the two surfaces. Below the
+ * armpit, forearm/hand vertices are made to follow only the arm and body vertices only the body
+ * (blended weights there stretch into long sheets when the arm lifts a weapon), and the triangles
+ * joining a hand to the body are dropped: at rest they are hidden against the body anyway. The
+ * upper arm keeps its blended seam with the torso so no hole opens under the arm.
  */
 function cutArmBridges(root: THREE.Object3D, bones: THREE.Bone[], geometry: THREE.BufferGeometry, skinIndex: Uint16Array, skinWeight: Float32Array) {
-  const isArm = bones.map(b => /(Left|Right)(Arm|ForeArm|Hand)/.test(b.name));
+  const upper = bones.map(b => /(Left|Right)Arm$/.test(b.name));
+  const lower = bones.map(b => /(Left|Right)(ForeArm|Hand)/.test(b.name));
   const hips = bones.findIndex(b => b.name === 'mixamorigHips');
   const spine = bones.findIndex(b => b.name === 'mixamorigSpine1');
   const shoulderY = (root.getObjectByName('mixamorigLeftArm') as THREE.Bone).getWorldPosition(new THREE.Vector3()).y;
   const cutY = shoulderY - 0.18;
   const pos = geometry.attributes.position as THREE.BufferAttribute;
-  const onArm = new Uint8Array(pos.count);
-  for (let i = 0; i < pos.count; i++) {
-    let arm = 0;
-    for (let c = 0; c < 4; c++) if (isArm[skinIndex[i * 4 + c]]) arm += skinWeight[i * 4 + c];
-    onArm[i] = arm >= 0.5 ? 1 : 0;
-    if (pos.getY(i) >= cutY || arm < 1e-4 || arm > 1 - 1e-4) continue;
-    // Keep only one side's influences and renormalise them.
-    const keepArm = onArm[i] === 1;
+  // 0 body, 1 forearm/hand, 2 upper arm.
+  const kind = new Uint8Array(pos.count);
+  const keepOnly = (i: number, keep: (bone: number) => boolean) => {
     let total = 0;
     for (let c = 0; c < 4; c++) {
       const k = i * 4 + c;
-      if (isArm[skinIndex[k]] !== keepArm) skinWeight[k] = 0;
+      if (!keep(skinIndex[k])) skinWeight[k] = 0;
       total += skinWeight[k];
     }
     if (total > 1e-4) {
@@ -357,15 +355,27 @@ function cutArmBridges(root: THREE.Object3D, bones: THREE.Bone[], geometry: THRE
       skinIndex[i * 4] = pos.getY(i) > 1.05 ? spine : hips;
       skinWeight[i * 4] = 1;
     }
+  };
+  for (let i = 0; i < pos.count; i++) {
+    let up = 0, low = 0;
+    for (let c = 0; c < 4; c++) {
+      const bone = skinIndex[i * 4 + c], w = skinWeight[i * 4 + c];
+      if (upper[bone]) up += w;
+      if (lower[bone]) low += w;
+    }
+    kind[i] = low >= 0.5 ? 1 : up + low >= 0.5 ? 2 : 0;
+    if (pos.getY(i) >= cutY) continue;
+    if (kind[i] === 1 && low < 1 - 1e-4 && up + low < 1 - 1e-4) keepOnly(i, b => upper[b] || lower[b]);
+    else if (kind[i] === 0 && low > 1e-4) keepOnly(i, b => !lower[b]);
   }
   const index = geometry.index ? Array.from(geometry.index.array as ArrayLike<number>) : Array.from({ length: pos.count }, (_, i) => i);
   const kept: number[] = [];
   const touched = new Uint8Array(pos.count);
   for (let t = 0; t < index.length; t += 3) {
     const tri = [index[t], index[t + 1], index[t + 2]];
-    const mixed = onArm[tri[0]] !== onArm[tri[1]] || onArm[tri[0]] !== onArm[tri[2]];
+    const handToBody = tri.some(v => kind[v] === 1) && tri.some(v => kind[v] === 0);
     const low = tri.some(v => pos.getY(v) < cutY);
-    if (mixed && low) tri.forEach(v => (touched[v] = 1));
+    if (handToBody && low) tri.forEach(v => (touched[v] = 1));
     else kept.push(...tri);
   }
   geometry.setIndex(dropSmallIslands(pos, kept, touched));
