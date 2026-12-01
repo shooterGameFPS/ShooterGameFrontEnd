@@ -8,6 +8,7 @@ import { playFootstep } from '../../lib/audio';
 import { local } from '../../lib/local';
 import { playerIndex, useGame } from '../../lib/store';
 import type { Team } from '../../lib/types';
+import { hasMixamo } from './mixamo';
 import Soldier, { type SoldierState } from './Soldier';
 import { skinFor } from '../../lib/skins';
 
@@ -29,6 +30,7 @@ function Avatar({ id, isLocal }: { id: string; isLocal: boolean }) {
   const myTeam = useGame(s => s.me?.team ?? 'NONE');
   const teamMode = useGame(s => s.room?.mode !== 'DM');
   const skin = useGame(s => skinFor(s.room, s.room?.players.find(x => x.id === id)));
+  const animatedDeath = hasMixamo(skin);
 
   const group = useRef<THREE.Group>(null);
   const model = useRef<SoldierState>({ anim: 'IDLE', crouching: false, pitch: 0, speed: 0, spawnProtected: false, velX: 0, velZ: 0, yaw: 0 });
@@ -57,14 +59,16 @@ function Avatar({ id, isLocal }: { id: string; isLocal: boolean }) {
     g.rotation.y += angleDiff(tyaw, g.rotation.y) * (1 - Math.exp(-18 * dt));
 
     // Fallen pose while dead
-    const targetTilt = p.alive ? 0 : -Math.PI / 2;
+    // Animated characters play a death clip; the auto-rigged ones just fall over.
+    const targetTilt = p.alive || animatedDeath ? 0 : -Math.PI / 2;
     g.rotation.x += (targetTilt - g.rotation.x) * (1 - Math.exp(-10 * dt));
-    if (!p.alive) g.position.y = ty + 0.16;
+    if (!p.alive && !animatedDeath) g.position.y = ty + 0.16;
 
     model.current.anim = isLocal ? local.anim : p.anim;
     model.current.crouching = isLocal ? local.crouching : p.crouching;
     model.current.pitch = isLocal ? local.pitch : p.pitch;
     model.current.spawnProtected = p.spawnProtected;
+    model.current.alive = p.alive;
     // Smoothed velocity from the rendered motion (works for remote players and bots too).
     const v = vel.current;
     if (Number.isFinite(v.px) && dt > 0) {

@@ -10,6 +10,8 @@ import { useGame, weaponDef } from '../../lib/store';
 import { buildGun, gunMaterials, isTwoHanded } from './guns';
 import { flashTexture } from './sprites';
 import { skinFor } from '../../lib/skins';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { ANIMS_URL, MIXAMO_URLS, fingerClip, forearmGeometry } from './mixamo';
 import { riggedArms, SKIN_URLS } from './rigCharacter';
 import { SOLDIER_URL, gripWeapon, handAxes } from './Soldier';
 import { viewmodel } from './viewmodelScene';
@@ -38,10 +40,25 @@ function GunRig() {
   // The player's own character, reduced to arms and hands, posed so its eyes sit at the camera.
   const skin = useGame(s => skinFor(s.room, s.me));
   const soldier = useGLTF(SOLDIER_URL, false, true);
-  const character = useGLTF(SKIN_URLS[skin], false, true);
+  // Mixamo-rigged characters use their own skinning; the others the auto-rigged soldier's arms.
+  const mixamoUrl = MIXAMO_URLS[skin];
+  const character = useGLTF(mixamoUrl ?? SKIN_URLS[skin], false, true);
+  const anims = useGLTF(ANIMS_URL, false, true);
   const body = useMemo(() => {
-    const model = riggedArms(skin, soldier.scene, character.scene);
-    model.scale.setScalar(0.95);
+    let model: THREE.Object3D;
+    if (mixamoUrl) {
+      model = cloneSkinned(character.scene);
+      model.traverse(o => {
+        const mesh = o as THREE.SkinnedMesh;
+        if (mesh.isSkinnedMesh) {
+          mesh.geometry = forearmGeometry(mesh);
+          mesh.frustumCulled = false;
+        }
+      });
+    } else {
+      model = riggedArms(skin, soldier.scene, character.scene);
+      model.scale.setScalar(0.95);
+    }
     model.updateWorldMatrix(true, true);
     const bone = (n: string) => model.getObjectByName(`mixamorig${n}`) as THREE.Bone;
     const head = bone('Head').getWorldPosition(new THREE.Vector3());
@@ -50,6 +67,7 @@ function GunRig() {
     // Only forearms and hands are drawn, so the shoulders can sit level with the eyes: that lets
     // the hands reach a rifle's handguard held out in front.
     model.position.set(-head.x, -head.y - 0.11, -head.z);
+    const baseY = model.position.y;
     model.updateWorldMatrix(true, true);
     const bones = {
       rArm: bone('RightArm'), rFore: bone('RightForeArm'), rHand: bone('RightHand'),
@@ -62,8 +80,18 @@ function GunRig() {
     const armBones = [bones.rArm, bones.rFore, bones.rHand, bones.lArm, bones.lFore, bones.lHand];
     const rest = armBones.map(b => b.quaternion.clone());
     const axes = { Left: handAxes(model, 'Left'), Right: handAxes(model, 'Right') };
-    return { model, bones, armBones, rest, axes, right: fingers('Right'), left: fingers('Left') };
-  }, [skin, soldier, character]);
+    // Animated characters take their finger pose from the aiming clips: a real grip.
+    const clip = (n: string) => anims.animations.find(a => a.name === n) as THREE.AnimationClip;
+    const fingerPose = mixamoUrl ? {
+      mixer: new THREE.AnimationMixer(model),
+      clips: { rifle: fingerClip(clip('rifle_idle_aim')), pistol: fingerClip(clip('pistol_idle')) },
+      current: '',
+    } : null;
+    return {
+      model, bones, armBones, rest, axes, fingerPose, baseY,
+      right: fingerPose ? [] : fingers('Right'), left: fingerPose ? [] : fingers('Left'),
+    };
+  }, [skin, soldier, character, anims, mixamoUrl]);
 
   const casings = useMemo(() => {
     const geo = new THREE.CylinderGeometry(0.0045, 0.0045, 0.022, 8);
@@ -136,6 +164,9 @@ function GunRig() {
     );
 
     // Arms: the character's hands on the weapon, elbows down and slightly out.
+    // Aiming tucks the head onto the stock: the shoulders drop relative to the eye, keeping the
+    // support forearm low in the frame.
+    body.model.position.y = body.baseY - ads * 0.07;
     body.armBones.forEach((bn, i) => bn.quaternion.copy(body.rest[i]));
     body.model.visible = g.visible;
     body.model.updateWorldMatrix(true, true);
@@ -150,6 +181,15 @@ function GunRig() {
       rightPole: new THREE.Vector3(0.6, -1, 0.3 - ads * 0.2),
       leftPole: new THREE.Vector3(-0.6, -1, 0.3 - ads * 0.2),
     });
+    if (body.fingerPose) {
+      const pose = twoHanded || isKnife ? 'rifle' : 'pistol';
+      if (body.fingerPose.current !== pose) {
+        body.fingerPose.current = pose;
+        body.fingerPose.mixer.stopAllAction();
+        body.fingerPose.mixer.clipAction(body.fingerPose.clips[pose]).play();
+        body.fingerPose.mixer.update(0.4);
+      }
+    }
     for (const f of body.right) f.rotation.z = -0.95;
     for (const f of body.left) f.rotation.z = isKnife ? 0 : 0.95;
 
