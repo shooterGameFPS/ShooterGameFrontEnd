@@ -16,6 +16,8 @@ export const local = {
   speed: 0,
   anim: 'IDLE' as string,
   teleportSeq: -1,
+  /** Round number of the last server teleport, to tell round-start spawns from corrections. */
+  round: -1,
   alive: false,
 
   /** Visual aim punch from recoil, recovers over time. */
@@ -55,6 +57,7 @@ export function resetLocal() {
   local.ads = false;
   local.interacting = null;
   local.teleportSeq = -1;
+  local.round = -1;
   local.predictedMagazine = -1;
   local.lastServerMagazine = -1;
 }

@@ -57,8 +57,15 @@ export function requestLock() {
   const ui = useGame.getState().ui;
   if (!canvas || ui.buyOpen || ui.chat || document.pointerLockElement === canvas) return;
   enterGameFullscreen();
-  const result = canvas.requestPointerLock() as unknown;
-  if (result instanceof Promise) result.catch(() => undefined);
+  // Raw mouse input (no OS acceleration) where supported: steadier aim, and it avoids Chrome's
+  // erratic movement values on Windows. Older browsers ignore the option or reject it.
+  const lock = canvas.requestPointerLock as (options?: { unadjustedMovement?: boolean }) => Promise<void> | void;
+  try {
+    const result = lock.call(canvas, { unadjustedMovement: true });
+    if (result instanceof Promise) result.catch(() => (canvas.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => undefined));
+  } catch {
+    canvas.requestPointerLock();
+  }
 }
 
 /**
