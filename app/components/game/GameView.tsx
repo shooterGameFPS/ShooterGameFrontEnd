@@ -37,7 +37,7 @@ export function requestLock() {
 }
 
 /** Full-screen loader shown until textures, models and the HDRI are on the GPU. */
-export function LoadingOverlay({ label = 'Deploying to Outpost' }: { label?: string }) {
+export function LoadingOverlay({ label = 'Entering the battlefield' }: { label?: string }) {
   const { progress, active } = useProgress();
   const [done, setDone] = useState(false);
   useEffect(() => {

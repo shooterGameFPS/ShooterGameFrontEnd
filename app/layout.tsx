@@ -6,7 +6,7 @@ const geistSans = Geist({ variable: '--font-geist-sans', subsets: ['latin'] });
 const geistMono = Geist_Mono({ variable: '--font-geist-mono', subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'Outpost — Tactical Arena Shooter',
+  title: 'Shooter Game — Tactical Arena FPS',
   description: 'Multiplayer browser FPS with Search & Destroy, Team Deathmatch, Capture the Flag and Deathmatch.',
 };
 
