@@ -70,6 +70,9 @@ export default function Hud({ map }: { map: GameMap }) {
         document.exitPointerLock();
       } else if (e.code === 'Escape' && ui.buyOpen) {
         closeBuyMenu();
+      } else if (e.code === 'Escape' && document.pointerLockElement) {
+        // With the keyboard locked in fullscreen, Esc reaches the page instead of freeing the mouse.
+        document.exitPointerLock();
       } else if (e.code === 'F5') {
         e.preventDefault();
         const order = ['first', 'third', 'front'] as const;

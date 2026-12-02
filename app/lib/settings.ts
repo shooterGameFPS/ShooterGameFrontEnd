@@ -25,6 +25,8 @@ export interface UserSettings {
   invertY: boolean;
   crosshairColor: string;
   showFps: boolean;
+  /** Play in fullscreen with the keyboard locked, so browser shortcuts like Ctrl+W can't interrupt. */
+  fullscreen: boolean;
   keybinds: Keybinds;
 }
 
@@ -53,6 +55,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   invertY: false,
   crosshairColor: '#4ade80',
   showFps: false,
+  fullscreen: true,
   keybinds: DEFAULT_KEYBINDS,
 };
 
