@@ -18,6 +18,8 @@ import type { GameMap, PlayerView, RoomState } from '../../lib/types';
 import { computeSpread, jitter } from '../../lib/weapons';
 import { rendered } from './Players';
 
+/** Larger mouse steps (px per event) are treated as the browser's pointer-lock glitch and ignored. */
+const MAX_MOUSE_STEP = 450;
 const PREVENT = new Set(['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F3', 'F5']);
 
 function availableSlots(me: PlayerView) {
@@ -112,6 +114,10 @@ export default function LocalPlayer({ map }: { map: GameMap }) {
     };
     const onMouseMove = (e: MouseEvent) => {
       if (!locked()) return;
+      // Chrome/Edge on Windows sometimes report one bogus, huge movement while the pointer is
+      // locked, which spun the camera without the mouse moving. A real hand doesn't move that far
+      // in a single event (they arrive at 125-8000 Hz).
+      if (Math.abs(e.movementX) > MAX_MOUSE_STEP || Math.abs(e.movementY) > MAX_MOUSE_STEP) return;
       const s = useGame.getState().settings;
       const sens = 0.0021 * s.sensitivity * (local.scoped ? 0.3 : 1);
       local.yaw -= e.movementX * sens;
@@ -181,10 +187,15 @@ export default function LocalPlayer({ map }: { map: GameMap }) {
     if (me.teleportSeq !== local.teleportSeq) {
       const firstSync = local.teleportSeq === -1;
       const respawned = !local.alive && me.alive;
+      // A new round's spawn arrives in the same snapshot as the new round number. Anything else is
+      // a position correction: it must not touch the aim (the server's yaw lags by the ping, and
+      // resetting it made the camera snap during buy time).
+      const newRound = room.round !== local.round;
       local.teleportSeq = me.teleportSeq;
+      local.round = room.round;
       p.set(me.x, me.y, me.z);
       local.velocity.set(0, 0, 0);
-      if (firstSync || respawned || room.phase === 'BUY') {
+      if (firstSync || respawned || newRound) {
         local.yaw = me.yaw;
         local.pitch = 0;
       }
