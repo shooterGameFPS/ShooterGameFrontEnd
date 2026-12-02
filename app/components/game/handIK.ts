@@ -206,23 +206,53 @@ export function reachKeepingHand(upper: THREE.Bone, lower: THREE.Bone, hand: THR
 }
 
 /**
- * Where a weapon sits in an animated right hand: measured once in the pose that aims it straight
- * ahead (the model at the origin, facing -Z), as the weapon's rotation relative to the hand and the
- * palm centre in hand space.
+ * The weapon's rotation in an aiming clip, from the hands: along the line from the shooting hand to
+ * the support hand for long guns, along the shooting forearm for pistols; level, up is world up.
  */
-export function weaponSocket(model: THREE.Object3D, clip: THREE.AnimationClip, hand: THREE.Bone, axes: HandAxes, time = 0.4) {
+export function weaponRotationInPose(bones: { rHand: THREE.Bone; lHand: THREE.Bone; rFore: THREE.Bone }, kind: 'rifle' | 'pistol') {
+  const at = (b: THREE.Object3D) => b.getWorldPosition(new THREE.Vector3());
+  const forward = kind === 'rifle' ? at(bones.lHand).sub(at(bones.rHand)) : at(bones.rHand).sub(at(bones.rFore));
+  forward.normalize();
+  const back = forward.clone().negate();
+  const right = new THREE.Vector3(0, 1, 0).cross(back).normalize();
+  const up = back.clone().cross(right);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, back));
+}
+
+/**
+ * Where a weapon sits in an animated right hand: measured once in an aiming clip (the model at the
+ * origin, facing -Z), as the weapon's rotation relative to the hand and the palm centre in hand
+ * space. `along` picks the weapon's direction in the clip: straight ahead (the full body aims where
+ * it faces, third person), or along the hands (first-person arms, placed around the weapon).
+ */
+export function weaponSocket(model: THREE.Object3D, clip: THREE.AnimationClip, bones: { rHand: THREE.Bone; lHand: THREE.Bone; rFore: THREE.Bone }, axes: HandAxes, kind: 'rifle' | 'pistol', time = 0.4, along: 'ahead' | 'hands' = 'ahead') {
   const mixer = new THREE.AnimationMixer(model);
   mixer.clipAction(clip).play();
   mixer.update(time);
   model.updateWorldMatrix(true, true);
+  const hand = bones.rHand;
   const handQ = hand.getWorldQuaternion(new THREE.Quaternion());
   const finger = axes.finger.clone().applyQuaternion(handQ);
   const palm = axes.palm.clone().applyQuaternion(handQ);
   const palmCentre = wristFor(hand.getWorldPosition(new THREE.Vector3()), finger, palm, -1);
-  const socket = { rotation: handQ.clone().invert(), palm: hand.worldToLocal(palmCentre) };
+  const weaponQ = along === 'hands' ? weaponRotationInPose(bones, kind) : new THREE.Quaternion();
+  const socket = {
+    rotation: handQ.clone().invert().multiply(weaponQ),
+    palm: hand.worldToLocal(palmCentre),
+    /** Hand rotations relative to the weapon in the clip. */
+    rightRel: weaponQ.clone().invert().multiply(handQ),
+    leftRel: weaponQ.clone().invert().multiply(bones.lHand.getWorldQuaternion(new THREE.Quaternion())),
+  };
   mixer.stopAllAction();
   mixer.uncacheRoot(model);
   return socket;
 }
 
 export type WeaponSocket = ReturnType<typeof weaponSocket>;
+
+/** World matrix of a weapon held in `hand` through `socket`, its grip point `grip` on the palm. */
+export function weaponInHand(hand: THREE.Bone, socket: WeaponSocket, grip: THREE.Vector3, target = new THREE.Matrix4()) {
+  const q = hand.getWorldQuaternion(new THREE.Quaternion()).multiply(socket.rotation);
+  const origin = hand.localToWorld(socket.palm.clone()).sub(grip.clone().applyQuaternion(q));
+  return target.compose(origin, q, new THREE.Vector3(1, 1, 1));
+}

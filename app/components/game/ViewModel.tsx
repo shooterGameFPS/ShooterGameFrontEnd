@@ -14,7 +14,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { ANIMS_URL, MIXAMO_URLS, fingerClip, forearmGeometry } from './mixamo';
 import { riggedArms, SKIN_URLS } from './rigCharacter';
 import { SOLDIER_URL, gripWeapon, handAxes } from './Soldier';
-import { applyPole, solveArm, wristFor } from './handIK';
+import { applyPole, reachKeepingHand, solveArm, weaponInHand, weaponSocket, wristFor, type WeaponSocket } from './handIK';
 
 /** Moment of the aiming clips used as the held pose. */
 const POSE_TIME = 0.4;
@@ -28,18 +28,18 @@ function GunRig() {
   const rig = useRef<THREE.Group>(null);
   const flash = useRef<THREE.Sprite>(null);
   const gun = useGun(weapon);
-  // The first-person copy gets its own materials with a clipping plane: while aiming, the stock sits
-  // right under the eye and would fill the bottom of the screen (the cheek hides it in reality).
-  const { spec, stockClip } = useMemo(() => {
-    const stockClip = new THREE.Plane(new THREE.Vector3(0, 0, -1), 1e6);
+  // The first-person copy gets its own double-sided materials: the generated models are open
+  // shells in places, and this close to the eye their inside would otherwise show through.
+  const spec = useMemo(() => {
     gun.group.traverse(o => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
-      mesh.material = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material).clone();
-      (mesh.material as THREE.Material).clippingPlanes = [stockClip];
+      const material = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material).clone();
+      material.side = THREE.DoubleSide;
+      mesh.material = material;
       mesh.castShadow = false;
     });
-    return { spec: gun, stockClip };
+    return gun;
   }, [gun]);
   const twoHanded = isTwoHanded(weapon);
   const isKnife = weapon === 'KNIFE';
@@ -98,46 +98,32 @@ function GunRig() {
     let pose: null | {
       mixer: THREE.AnimationMixer;
       clips: { rifle: THREE.AnimationClip; pistol: THREE.AnimationClip; knife: THREE.AnimationClip };
-      /** Hand orientations relative to the weapon in the authored aiming pose. */
-      grips: Record<'rifle' | 'pistol', { right: THREE.Quaternion; left: THREE.Quaternion }>;
+      sockets: { rifle: WeaponSocket; pistol: WeaponSocket };
       current: string;
     } = null;
     if (mixamoUrl) {
+      // Arms, wrists and fingers come entirely from the aiming clips: the weapon sits in the
+      // animated right hand and the arms are placed with it in front of the camera.
       model.position.set(0, 0, 0);
-        // The weapon's real direction in the clip: along the line from the shooting hand to the
-      // support hand for long guns, along the shooting forearm for pistols; level, up is world up.
-      const measure = (c: THREE.AnimationClip, kind: 'rifle' | 'pistol') => {
-        const mixer = new THREE.AnimationMixer(model);
-        mixer.clipAction(c).play();
-        mixer.update(POSE_TIME);
-        model.updateWorldMatrix(true, true);
-        const at = (b: THREE.Object3D) => b.getWorldPosition(new THREE.Vector3());
-        const forward = kind === 'rifle' ? at(bones.lHand).sub(at(bones.rHand)) : at(bones.rHand).sub(at(bones.rFore));
-        forward.normalize();
-        const back = forward.clone().negate();
-        const right = new THREE.Vector3(0, 1, 0).cross(back).normalize();
-        const up = back.clone().cross(right);
-        const weaponQ = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, back));
-        const inv = weaponQ.clone().invert();
-        const grip = {
-          right: inv.clone().multiply(bones.rHand.getWorldQuaternion(new THREE.Quaternion())),
-          left: inv.clone().multiply(bones.lHand.getWorldQuaternion(new THREE.Quaternion())),
-          head: bones.head.getWorldPosition(new THREE.Vector3()),
-        };
-        mixer.stopAllAction();
-        mixer.uncacheRoot(model);
-        return grip;
+      const sockets = {
+        rifle: weaponSocket(model, clip('rifle_idle_aim'), bones, axes.Right, 'rifle', POSE_TIME, 'hands'),
+        pistol: weaponSocket(model, clip('pistol_idle'), bones, axes.Right, 'pistol', POSE_TIME, 'hands'),
       };
-      const grips = { rifle: measure(clip('rifle_idle_aim'), 'rifle'), pistol: measure(clip('pistol_idle'), 'pistol') };
-      // Mixamo exports keep the skeleton Z-up until a clip poses it, so the eye is measured in the
-      // aiming pose: eyes at the camera, shoulders a little below.
-      const head = grips.rifle.head;
+      // Knife (IK): eye of the aiming pose at the camera, shoulders a little below. Mixamo exports
+      // keep the skeleton Z-up until a clip poses it, so the eye is measured posed.
+      const mixer = new THREE.AnimationMixer(model);
+      mixer.clipAction(clip('rifle_idle_aim')).play();
+      mixer.update(POSE_TIME);
+      model.updateWorldMatrix(true, true);
+      const head = bones.head.getWorldPosition(new THREE.Vector3());
+      mixer.stopAllAction();
+      mixer.uncacheRoot(model);
       model.position.set(-head.x, -head.y - 0.08, -head.z + 0.05);
       baseY = model.position.y;
       pose = {
         mixer: new THREE.AnimationMixer(model),
         clips: { rifle: clip('rifle_idle_aim'), pistol: clip('pistol_idle'), knife: fingerClip(clip('rifle_idle_aim')) },
-        grips, current: '',
+        sockets, current: '',
       };
     }
     return {
@@ -195,7 +181,7 @@ function GunRig() {
     const sprint = local.sprinting ? 1 : 0;
 
     const hip = isKnife ? new THREE.Vector3(0.21, -0.23, -0.44)
-      : twoHanded ? new THREE.Vector3(0.155, -0.175, -0.2) : new THREE.Vector3(0.15, -0.15, -0.38);
+      : twoHanded ? new THREE.Vector3(0.13, -0.155, -0.27) : new THREE.Vector3(0.15, -0.15, -0.38);
     // Distance from the eye to the rear sight when aiming: far enough that the receiver and the
     // shooting hand stay small below the sight line, with the grip itself at least 28 cm out.
     // Eye to rear sight while aiming. With the narrower lens used for aiming (below) the weapon is
@@ -227,30 +213,24 @@ function GunRig() {
     // Arms: the character holding the weapon (authored pose, or IK for the knife and auto-rigged arms).
     body.model.visible = g.visible;
     g.updateMatrixWorld(true);
-    // Stock clipping plane: keeps what lies in front of the stock while aiming, nothing otherwise.
-    if (spec.stockZ !== null && ads > 0.6) {
-      const forward = new THREE.Vector3(0, 0, -1).transformDirection(g.matrixWorld);
-      stockClip.setFromNormalAndCoplanarPoint(forward, new THREE.Vector3(0, 0, spec.stockZ).applyMatrix4(g.matrixWorld));
-    } else {
-      stockClip.set(new THREE.Vector3(0, 0, -1), 1e6);
-    }
 
     const kind = isKnife ? 'knife' : twoHanded ? 'rifle' : 'pistol';
-    if (body.pose && kind !== 'knife') {
-      // Shoulders stay where a player's would be (below and around the eye); the arms reach the
-      // weapon with IK, and each hand takes the rotation it has on the weapon in the authored aiming
-      // pose, with the clip's finger grip: natural wrists, no stretched arms.
+    if (body.pose && kind === 'pistol') {
+      // Pistol, isosceles: shoulders stay below the eye and the arms reach up to the weapon, each
+      // hand with the rotation and finger grip it has in the pistol clip (held rigidly, the clip's
+      // arms would point straight into the camera).
       const pose = body.pose;
       if (pose.current !== kind) {
         pose.current = kind;
         pose.mixer.stopAllAction();
-        pose.mixer.clipAction(pose.clips[kind]).play();
+        pose.mixer.clipAction(pose.clips.pistol).play();
       }
-      body.model.position.y = body.baseY - ads * (twoHanded ? 0.05 : 0.1);
+      body.model.matrixAutoUpdate = true;
+      body.model.position.y = body.baseY - ads * 0.1;
       pose.mixer.setTime(POSE_TIME);
       body.model.updateWorldMatrix(true, true);
       const gunQ = g.getWorldQuaternion(new THREE.Quaternion());
-      const grips = pose.grips[kind];
+      const socket = pose.sockets.pistol;
       const place = (side: 'Left' | 'Right', point: THREE.Vector3, rel: THREE.Quaternion, pole: THREE.Vector3) => {
         const b = side === 'Right'
           ? { upper: body.bones.rArm, lower: body.bones.rFore, hand: body.bones.rHand }
@@ -266,14 +246,34 @@ function GunRig() {
         b.hand.quaternion.copy(parentQ.invert().multiply(q));
         b.hand.updateWorldMatrix(false, true);
       };
-      // Elbows down and slightly out, so the forearms rise from the bottom corners of the screen.
-      place('Right', spec.rightHand, grips.right, new THREE.Vector3(0.5, -1, 0.25));
+      place('Right', spec.rightHand, socket.rightRel, new THREE.Vector3(0.5, -1, 0.25));
+      if (spec.leftHand) place('Left', spec.leftHand, socket.leftRel, new THREE.Vector3(-0.45, -1, 0.25));
+    } else if (body.pose && kind === 'rifle') {
+      const pose = body.pose;
+      if (pose.current !== kind) {
+        pose.current = kind;
+        pose.mixer.stopAllAction();
+        pose.mixer.clipAction(pose.clips[kind]).play();
+      }
+      // Authored pose at the origin, then arms and weapon placed together so the weapon matches `g`.
+      body.model.matrixAutoUpdate = false;
+      body.model.matrix.identity();
+      pose.mixer.setTime(POSE_TIME);
+      body.model.updateMatrixWorld(true);
+      const held = weaponInHand(body.bones.rHand, pose.sockets.rifle, spec.rightHand);
+      body.model.matrix.copy(g.matrixWorld).multiply(held.invert());
+      body.model.updateMatrixWorld(true);
       if (spec.leftHand) {
-        const point = twoHanded ? spec.leftHand.clone().setZ(Math.max(spec.leftHand.z, -0.3)) : spec.leftHand;
-        place('Left', point, grips.left, new THREE.Vector3(-0.45, -1, 0.25));
+        // The support hand onto this weapon's handguard, keeping the clip's wrist and elbow.
+        const point = spec.leftHand.clone().setZ(Math.max(spec.leftHand.z, -0.3));
+        const { lArm, lFore, lHand } = body.bones;
+        const shoulder = lArm.getWorldPosition(new THREE.Vector3());
+        const pole = lFore.getWorldPosition(new THREE.Vector3()).sub(shoulder.lerp(lHand.getWorldPosition(new THREE.Vector3()), 0.5));
+        reachKeepingHand(lArm, lFore, lHand, body.axes.Left, g.localToWorld(point), pole);
       }
     } else {
       // Knife, and characters without a Mixamo rig: hands placed on the weapon with IK.
+      body.model.matrixAutoUpdate = true;
       if (body.pose) {
         body.model.position.y = body.baseY;
         if (body.pose.current !== 'knife') {
@@ -355,9 +355,7 @@ function GunRig() {
 
 /** Mounts the first-person weapon into the dedicated viewmodel scene rendered by PostFX. */
 export default function ViewModelLayer() {
-  const { scene, gl } = useThree();
-  // Only the first-person weapon's materials carry clipping planes (stock hidden while aiming).
-  gl.localClippingEnabled = true;
+  const { scene } = useThree();
   useEffect(() => {
     viewmodel.scene.environment = scene.environment;
   });
