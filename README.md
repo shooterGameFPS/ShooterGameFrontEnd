@@ -26,6 +26,13 @@ Open http://localhost:3000. The client connects to the game server on port 8080 
 
 Create a room, add bots with **+ Bot**, pick a mode and press **Start match**.
 
+## Deploying
+
+Deploy on [Vercel](https://vercel.com) (framework preset Next.js, no extra settings) and set
+`NEXT_PUBLIC_SERVER_URL` to the game server's address, e.g. `https://shootergame-server.onrender.com`.
+The variable is read at build time, so redeploy after changing it. On the server, set
+`ALLOWED_ORIGINS` to the site's address.
+
 ## Controls
 
 | Action | Default |
