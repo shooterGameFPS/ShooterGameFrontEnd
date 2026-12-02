@@ -225,7 +225,7 @@ export function weaponRotationInPose(bones: { rHand: THREE.Bone; lHand: THREE.Bo
  * space. `along` picks the weapon's direction in the clip: straight ahead (the full body aims where
  * it faces, third person), or along the hands (first-person arms, placed around the weapon).
  */
-export function weaponSocket(model: THREE.Object3D, clip: THREE.AnimationClip, bones: { rHand: THREE.Bone; lHand: THREE.Bone; rFore: THREE.Bone }, axes: HandAxes, kind: 'rifle' | 'pistol', time = 0.4, along: 'ahead' | 'hands' = 'ahead') {
+export function weaponSocket(model: THREE.Object3D, clip: THREE.AnimationClip, bones: { rHand: THREE.Bone; lHand: THREE.Bone; rFore: THREE.Bone; lFore: THREE.Bone }, axes: HandAxes, kind: 'rifle' | 'pistol', time = 0.4, along: 'ahead' | 'hands' = 'ahead') {
   const mixer = new THREE.AnimationMixer(model);
   mixer.clipAction(clip).play();
   mixer.update(time);
@@ -238,10 +238,15 @@ export function weaponSocket(model: THREE.Object3D, clip: THREE.AnimationClip, b
   const weaponQ = along === 'hands' ? weaponRotationInPose(bones, kind) : new THREE.Quaternion();
   const socket = {
     rotation: handQ.clone().invert().multiply(weaponQ),
-    palm: hand.worldToLocal(palmCentre),
+    palm: hand.worldToLocal(palmCentre.clone()),
     /** Hand rotations relative to the weapon in the clip. */
     rightRel: weaponQ.clone().invert().multiply(handQ),
     leftRel: weaponQ.clone().invert().multiply(bones.lHand.getWorldQuaternion(new THREE.Quaternion())),
+    /** Palm centre from the hand bone, in the hand's rotation frame (metres). */
+    palmOffset: palmCentre.clone().sub(hand.getWorldPosition(new THREE.Vector3())).applyQuaternion(handQ.clone().invert()),
+    /** Support hand relative to the shooting hand in the clip (position in metres, rotation). */
+    leftPos: bones.lHand.getWorldPosition(new THREE.Vector3()).sub(hand.getWorldPosition(new THREE.Vector3())).applyQuaternion(handQ.clone().invert()),
+    leftQ: handQ.clone().invert().multiply(bones.lHand.getWorldQuaternion(new THREE.Quaternion())),
   };
   mixer.stopAllAction();
   mixer.uncacheRoot(model);
@@ -255,4 +260,22 @@ export function weaponInHand(hand: THREE.Bone, socket: WeaponSocket, grip: THREE
   const q = hand.getWorldQuaternion(new THREE.Quaternion()).multiply(socket.rotation);
   const origin = hand.localToWorld(socket.palm.clone()).sub(grip.clone().applyQuaternion(q));
   return target.compose(origin, q, new THREE.Vector3(1, 1, 1));
+}
+
+/**
+ * Moves part of a hand's twist (its roll around the forearm) into the forearm, so the skin around the
+ * wrist doesn't wring like a towel when the hand is turned far from the arm's own roll.
+ */
+export function untwistForearm(lower: THREE.Bone, hand: THREE.Bone, amount = 0.7) {
+  const handWorld = hand.getWorldQuaternion(new THREE.Quaternion());
+  const axis = hand.position.clone().normalize();
+  const local = hand.quaternion;
+  const along = axis.multiplyScalar(local.x * axis.x + local.y * axis.y + local.z * axis.z);
+  const twist = new THREE.Quaternion(along.x, along.y, along.z, local.w).normalize();
+  if (twist.w < 0) twist.set(-twist.x, -twist.y, -twist.z, -twist.w);
+  lower.quaternion.multiply(new THREE.Quaternion().slerp(twist, amount));
+  lower.updateWorldMatrix(false, true);
+  const parent = lower.getWorldQuaternion(new THREE.Quaternion());
+  hand.quaternion.copy(parent.invert().multiply(handWorld));
+  hand.updateWorldMatrix(false, true);
 }

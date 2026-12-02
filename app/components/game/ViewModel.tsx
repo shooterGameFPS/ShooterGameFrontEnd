@@ -14,7 +14,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { ANIMS_URL, MIXAMO_URLS, fingerClip, forearmGeometry } from './mixamo';
 import { riggedArms, SKIN_URLS } from './rigCharacter';
 import { SOLDIER_URL, gripWeapon, handAxes } from './Soldier';
-import { applyPole, reachKeepingHand, solveArm, weaponInHand, weaponSocket, wristFor, type WeaponSocket } from './handIK';
+import { applyPole, reachKeepingHand, solveArm, untwistForearm, weaponInHand, weaponSocket, type WeaponSocket } from './handIK';
 
 /** Moment of the aiming clips used as the held pose. */
 const POSE_TIME = 0.4;
@@ -216,9 +216,10 @@ function GunRig() {
 
     const kind = isKnife ? 'knife' : twoHanded ? 'rifle' : 'pistol';
     if (body.pose && kind === 'pistol') {
-      // Pistol, isosceles: shoulders stay below the eye and the arms reach up to the weapon, each
-      // hand with the rotation and finger grip it has in the pistol clip (held rigidly, the clip's
-      // arms would point straight into the camera).
+      // Pistol, two-handed: shoulders stay below the eye and the arms reach up to the weapon. The
+      // shooting hand sits on the grip exactly as in the pistol clip, and the support hand keeps the
+      // clip's place relative to it (wrapped around the grip). Part of each wrist's roll goes into
+      // the forearm so the arms don't wring.
       const pose = body.pose;
       if (pose.current !== kind) {
         pose.current = kind;
@@ -229,25 +230,26 @@ function GunRig() {
       body.model.position.y = body.baseY - ads * 0.1;
       pose.mixer.setTime(POSE_TIME);
       body.model.updateWorldMatrix(true, true);
-      const gunQ = g.getWorldQuaternion(new THREE.Quaternion());
       const socket = pose.sockets.pistol;
-      const place = (side: 'Left' | 'Right', point: THREE.Vector3, rel: THREE.Quaternion, pole: THREE.Vector3) => {
-        const b = side === 'Right'
-          ? { upper: body.bones.rArm, lower: body.bones.rFore, hand: body.bones.rHand }
-          : { upper: body.bones.lArm, lower: body.bones.lFore, hand: body.bones.lHand };
-        const q = gunQ.clone().multiply(rel);
-        const finger = body.axes[side].finger.clone().applyQuaternion(q);
-        const palm = body.axes[side].palm.clone().applyQuaternion(q);
-        const wrist = wristFor(g.localToWorld(point.clone()), finger, palm);
-        solveArm(b.upper, b.lower, b.hand, wrist);
-        applyPole(b.upper, b.lower, b.hand, pole);
-        solveArm(b.upper, b.lower, b.hand, wrist);
-        const parentQ = (b.hand.parent as THREE.Object3D).getWorldQuaternion(new THREE.Quaternion());
-        b.hand.quaternion.copy(parentQ.invert().multiply(q));
-        b.hand.updateWorldMatrix(false, true);
+      const handQ = g.getWorldQuaternion(new THREE.Quaternion()).multiply(socket.rotation.clone().invert());
+      const handPos = g.localToWorld(spec.rightHand.clone()).sub(socket.palmOffset.clone().applyQuaternion(handQ));
+      // The arms reach from fixed shoulders; `follow` is how far each hand turns to its grip rotation
+      // from the clip, the rest keeps the clip's own wrist bend (a hand forced fully kinks the wrist).
+      const place = (upper: THREE.Bone, lower: THREE.Bone, hand: THREE.Bone, wrist: THREE.Vector3, q: THREE.Quaternion, pole: THREE.Vector3, follow: number) => {
+        solveArm(upper, lower, hand, wrist);
+        applyPole(upper, lower, hand, pole);
+        solveArm(upper, lower, hand, wrist);
+        const target = hand.getWorldQuaternion(new THREE.Quaternion()).slerp(q, follow);
+        const parentQ = (hand.parent as THREE.Object3D).getWorldQuaternion(new THREE.Quaternion());
+        hand.quaternion.copy(parentQ.invert().multiply(target));
+        hand.updateWorldMatrix(false, true);
+        untwistForearm(lower, hand);
       };
-      place('Right', spec.rightHand, socket.rightRel, new THREE.Vector3(0.5, -1, 0.25));
-      if (spec.leftHand) place('Left', spec.leftHand, socket.leftRel, new THREE.Vector3(-0.45, -1, 0.25));
+      const { rArm, rFore, rHand, lArm, lFore, lHand } = body.bones;
+      // Elbows down and out, so the forearms rise from the bottom corners of the screen.
+      place(rArm, rFore, rHand, handPos, handQ, new THREE.Vector3(0.6, -1, 0.2), 1);
+      const leftPos = handPos.clone().add(socket.leftPos.clone().applyQuaternion(handQ));
+      place(lArm, lFore, lHand, leftPos, handQ.clone().multiply(socket.leftQ), new THREE.Vector3(-0.6, -1, 0.2), 0.5);
     } else if (body.pose && kind === 'rifle') {
       const pose = body.pose;
       if (pose.current !== kind) {
