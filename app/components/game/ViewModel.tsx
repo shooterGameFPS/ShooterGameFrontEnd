@@ -104,24 +104,31 @@ function GunRig() {
     } = null;
     if (mixamoUrl) {
       model.position.set(0, 0, 0);
-      // In the aiming clips the character (at the origin, facing -Z) holds the weapon level and
-      // pointing straight ahead, so the hands' world rotations there are their rotations relative
-      // to the weapon.
-      const measure = (c: THREE.AnimationClip) => {
+        // The weapon's real direction in the clip: along the line from the shooting hand to the
+      // support hand for long guns, along the shooting forearm for pistols; level, up is world up.
+      const measure = (c: THREE.AnimationClip, kind: 'rifle' | 'pistol') => {
         const mixer = new THREE.AnimationMixer(model);
         mixer.clipAction(c).play();
         mixer.update(POSE_TIME);
         model.updateWorldMatrix(true, true);
+        const at = (b: THREE.Object3D) => b.getWorldPosition(new THREE.Vector3());
+        const forward = kind === 'rifle' ? at(bones.lHand).sub(at(bones.rHand)) : at(bones.rHand).sub(at(bones.rFore));
+        forward.normalize();
+        const back = forward.clone().negate();
+        const right = new THREE.Vector3(0, 1, 0).cross(back).normalize();
+        const up = back.clone().cross(right);
+        const weaponQ = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, back));
+        const inv = weaponQ.clone().invert();
         const grip = {
-          right: bones.rHand.getWorldQuaternion(new THREE.Quaternion()),
-          left: bones.lHand.getWorldQuaternion(new THREE.Quaternion()),
+          right: inv.clone().multiply(bones.rHand.getWorldQuaternion(new THREE.Quaternion())),
+          left: inv.clone().multiply(bones.lHand.getWorldQuaternion(new THREE.Quaternion())),
           head: bones.head.getWorldPosition(new THREE.Vector3()),
         };
         mixer.stopAllAction();
         mixer.uncacheRoot(model);
         return grip;
       };
-      const grips = { rifle: measure(clip('rifle_idle_aim')), pistol: measure(clip('pistol_idle')) };
+      const grips = { rifle: measure(clip('rifle_idle_aim'), 'rifle'), pistol: measure(clip('pistol_idle'), 'pistol') };
       // Mixamo exports keep the skeleton Z-up until a clip poses it, so the eye is measured in the
       // aiming pose: eyes at the camera, shoulders a little below.
       const head = grips.rifle.head;
@@ -191,8 +198,17 @@ function GunRig() {
       : twoHanded ? new THREE.Vector3(0.155, -0.175, -0.2) : new THREE.Vector3(0.15, -0.15, -0.38);
     // Distance from the eye to the rear sight when aiming: far enough that the receiver and the
     // shooting hand stay small below the sight line, with the grip itself at least 28 cm out.
-    const adsDist = twoHanded ? Math.max(0.25, 0.28 - spec.sightBack) : 0.5;
+    // Eye to rear sight while aiming. With the narrower lens used for aiming (below) the weapon is
+    // held a little further out, which keeps the receiver small and undistorted under the sights.
+    const adsDist = twoHanded ? Math.max(0.34, 0.36 - spec.sightBack) : 0.55;
     const aim = new THREE.Vector3(0, -spec.sightHeight, -adsDist - spec.sightBack);
+    // Aiming narrows the weapon camera's lens (like the world's zoom): far less perspective stretch
+    // on a gun this close to the eye. The sight stays on the screen centre at any lens.
+    const fov = 60 - 16 * ads;
+    if (Math.abs(viewmodel.camera.fov - fov) > 0.01) {
+      viewmodel.camera.fov = fov;
+      viewmodel.camera.updateProjectionMatrix();
+    }
     const base = hip.lerp(aim, ads);
     g.position.set(
       base.x + bobX - m.swayX * swayScale,
