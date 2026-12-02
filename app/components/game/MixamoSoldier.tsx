@@ -77,8 +77,13 @@ export default function MixamoSoldier({ id, skin, name, team, weapon, hasBomb, c
     model.traverse(o => {
       if ((o as THREE.Bone).isBone) allBones.push(o as THREE.Bone);
     });
+    // The clips were authored on one character's proportions: scale the animated hip height to
+    // this one's so the feet stay on the ground.
+    const animHips = animGltf.scene.getObjectByName('mixamorigHips') as THREE.Object3D;
+    const hipScale = bone('Hips').position.length() / animHips.position.length();
     const mixer = new THREE.AnimationMixer(model);
     return {
+      hips: bone('Hips'), hipScale,
       model, bones, axes, clips, sockets, mixer,
       actions: new Map<string, THREE.AnimationAction>(),
       weights: new Map<string, number>(),
@@ -232,6 +237,7 @@ export default function MixamoSoldier({ id, skin, name, team, weapon, hasBomb, c
       rig.saved[i].p.copy(b.position);
     });
     rig.hasSaved = true;
+    rig.hips.position.multiplyScalar(rig.hipScale);
     g.updateWorldMatrix(true, true);
 
     gunHolder.visible = !dead;

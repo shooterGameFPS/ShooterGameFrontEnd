@@ -320,5 +320,5 @@ function LegacySoldier({ id, skin, name, team, weapon, hasBomb, carryingFlag, sh
   );
 }
 
-useGLTF.preload(SOLDIER_URL, false, true);
+if ((Object.keys(SKIN_URLS) as CharacterSkin[]).some(skin => !hasMixamo(skin))) useGLTF.preload(SOLDIER_URL, false, true);
 (Object.keys(SKIN_URLS) as CharacterSkin[]).filter(skin => !hasMixamo(skin)).forEach(skin => useGLTF.preload(SKIN_URLS[skin], false, true));

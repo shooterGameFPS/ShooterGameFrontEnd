@@ -80,7 +80,9 @@ export function handAxes(root: THREE.Object3D, side: 'Left' | 'Right'): HandAxes
     // Right hand: (index - pinky) x finger points out of the palm; mirrored for the left hand.
     palm = side === 'Right' ? across.cross(finger) : finger.clone().cross(across);
   } else {
-    const thumb = local('Thumb1').normalize();
+    // Without a thumb (Mixamo's index-only rigs), its side is the hand's local +X (right) / -X
+    // (left) in Mixamo FBX exports.
+    const thumb = bone('Thumb1') ? local('Thumb1').normalize() : new THREE.Vector3(side === 'Right' ? 1 : -1, 0, 0);
     palm = thumb.addScaledVector(finger, -thumb.dot(finger)).normalize()
       .applyAxisAngle(finger, side === 'Right' ? -0.3 : 0.33);
   }

@@ -39,9 +39,11 @@ function GunRig() {
 
   // The player's own character, reduced to arms and hands, posed so its eyes sit at the camera.
   const skin = useGame(s => skinFor(s.room, s.me));
-  const soldier = useGLTF(SOLDIER_URL, false, true);
+
   // Mixamo-rigged characters use their own skinning; the others the auto-rigged soldier's arms.
   const mixamoUrl = MIXAMO_URLS[skin];
+  // The auto-rig reference is only needed by skins without a Mixamo rig.
+  const soldier = useGLTF(mixamoUrl ?? SOLDIER_URL, false, true);
   const character = useGLTF(mixamoUrl ?? SKIN_URLS[skin], false, true);
   const anims = useGLTF(ANIMS_URL, false, true);
   const body = useMemo(() => {

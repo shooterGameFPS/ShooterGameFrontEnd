@@ -7,6 +7,8 @@ import type { CharacterSkin } from '../../lib/skins';
  * skinning and authored animations; the others fall back to the auto-rigged soldier.
  */
 export const MIXAMO_URLS: Partial<Record<CharacterSkin, string>> = {
+  atacante: '/assets/models/char_atacante_mx.glb',
+  defensor: '/assets/models/char_defensor_mx.glb',
   neutro: '/assets/models/char_neutro_mx.glb',
 };
 export const ANIMS_URL = '/assets/models/anims_mixamo.glb';
