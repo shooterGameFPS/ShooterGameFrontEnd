@@ -80,7 +80,11 @@ export default function LocalPlayer({ map }: { map: GameMap }) {
     const onKeyDown = (e: KeyboardEvent) => {
       const st = useGame.getState();
       if (st.ui.chat || e.target instanceof HTMLInputElement) return;
-      if (PREVENT.has(e.code) || (e.ctrlKey && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code))) e.preventDefault();
+      // Game keys and modifier combinations (Ctrl+S save, Ctrl+D bookmark, Ctrl+R reload...) must
+      // not reach the browser mid-match. Keys it reserves (Ctrl+W, Ctrl+T) need the fullscreen
+      // keyboard lock (see requestLock).
+      const bound = Object.values(st.settings.keybinds).includes(e.code);
+      if (PREVENT.has(e.code) || bound || e.ctrlKey || e.altKey || e.metaKey) e.preventDefault();
       keys.add(e.code);
       if (e.repeat) return;
       const kb = st.settings.keybinds;

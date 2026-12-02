@@ -28,12 +28,55 @@ function DebugHook() {
   return null;
 }
 
+/** The Keyboard Lock API (Chrome, Edge): only works in fullscreen. */
+type KeyboardLock = { lock?: (keys?: string[]) => Promise<void>; unlock?: () => void };
+const keyboardLock = () => (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard;
+
+/**
+ * Enters fullscreen and locks the keyboard so every key reaches the game, including the ones the
+ * browser keeps for itself (Ctrl+W closes the tab, Ctrl+T, Ctrl+N...). Needs a user gesture.
+ */
+function enterGameFullscreen() {
+  if (!useGame.getState().settings.fullscreen) return;
+  const lockKeys = () => keyboardLock()?.lock?.().catch(() => undefined);
+  if (document.fullscreenElement) {
+    lockKeys();
+    return;
+  }
+  document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(lockKeys).catch(() => undefined);
+}
+
+export function exitGameFullscreen() {
+  keyboardLock()?.unlock?.();
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+}
+
 export function requestLock() {
   const canvas = document.querySelector<HTMLCanvasElement>('#game-root canvas');
   const ui = useGame.getState().ui;
   if (!canvas || ui.buyOpen || ui.chat || document.pointerLockElement === canvas) return;
+  enterGameFullscreen();
   const result = canvas.requestPointerLock() as unknown;
   if (result instanceof Promise) result.catch(() => undefined);
+}
+
+/**
+ * While a match is on: asks before the tab is closed or reloaded (the fallback where the keyboard
+ * can't be locked), and leaves fullscreen when the match view goes away.
+ */
+function BrowserGuard() {
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true; // legacy browsers need a truthy value besides preventDefault()
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      exitGameFullscreen();
+    };
+  }, []);
+  return null;
 }
 
 /** Full-screen loader shown until textures, models and the HDRI are on the GPU. */
@@ -66,6 +109,7 @@ export default function GameView() {
   const q = QUALITY[quality];
   return (
     <div id="game-root" className="fixed inset-0 select-none overflow-hidden bg-black" onContextMenu={e => e.preventDefault()}>
+      <BrowserGuard />
       <Canvas
         key={quality}
         shadows={q.shadows > 0 ? 'soft' : false}

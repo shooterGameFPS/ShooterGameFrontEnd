@@ -12,6 +12,7 @@ export default function PauseMenu() {
   const paused = useGame(s => s.ui.paused);
   const isHost = useGame(s => s.room?.hostId === s.playerId);
   const kb = useGame(s => s.settings.keybinds);
+  const fullscreen = useGame(s => s.settings.fullscreen);
   const [settings, setSettings] = useState(false);
   if (!paused) return null;
 
@@ -49,6 +50,7 @@ export default function PauseMenu() {
           )}
           <Button variant="danger" onClick={() => net.leaveRoom()}>Leave room</Button>
           <p className="text-xs text-zinc-500">The match keeps running while this menu is open.</p>
+          {fullscreen && <p className="text-xs text-zinc-500">Fullscreen keeps browser shortcuts (like Ctrl+W) out of the game. Hold Esc to leave it.</p>}
         </div>
         <div className="flex-1">
           <div className="mb-2 text-xs font-bold uppercase tracking-widest text-zinc-400">Controls</div>

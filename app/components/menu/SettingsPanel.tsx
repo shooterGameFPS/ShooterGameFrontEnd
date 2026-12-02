@@ -92,6 +92,13 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
               <span>Show FPS</span>
               <input type="checkbox" checked={settings.showFps} onChange={e => updateSettings({ showFps: e.target.checked })} className="accent-amber-400" />
             </label>
+            <label className="flex items-center justify-between gap-4 text-sm">
+              <span>
+                Fullscreen while playing
+                <span className="block text-xs text-zinc-500">Blocks browser shortcuts such as Ctrl+W (Chrome, Edge). Hold Esc to leave fullscreen.</span>
+              </span>
+              <input type="checkbox" checked={settings.fullscreen} onChange={e => updateSettings({ fullscreen: e.target.checked })} className="accent-amber-400" />
+            </label>
             <div>
               <Label>Crosshair color</Label>
               <div className="flex gap-2">
