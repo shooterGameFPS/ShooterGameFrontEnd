@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-title Outpost - iniciar o jogo
+title Shooter Game - iniciar o jogo
 
 rem ==========================================================================
 rem  Clique duas vezes para jogar. Este arquivo:
@@ -28,7 +28,7 @@ set "BACK=%BASE%\shootergame"
 
 echo.
 echo  ===============================================
-echo    OUTPOST - preparando o jogo
+echo    SHOOTER GAME - preparando o jogo
 echo  ===============================================
 echo.
 

@@ -1,6 +1,6 @@
-# Outpost — web client
+# Shooter Game — web client
 
-Next.js 16 + React Three Fiber client for **Outpost**, a multiplayer browser FPS with
+Next.js 16 + React Three Fiber client for **Shooter Game**, a multiplayer browser FPS with
 **Search & Destroy**, **Team Deathmatch**, **Capture the Flag** and **Deathmatch**. It needs the
 game server from [`shootergame`](https://github.com/shooterGameFPS/shootergame).
 

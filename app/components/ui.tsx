@@ -61,8 +61,8 @@ export function Backdrop({ children }: { children: ReactNode }) {
 
 export function Logo({ small = false }: { small?: boolean }) {
   return (
-    <div className={`select-none font-black uppercase tracking-[0.12em] drop-shadow-[0_4px_24px_rgba(0,0,0,0.8)] ${small ? 'text-2xl' : 'text-6xl sm:text-7xl'}`}>
-      <span className="text-amber-400">Out</span>post
+    <div className={`select-none font-black uppercase tracking-[0.12em] drop-shadow-[0_4px_24px_rgba(0,0,0,0.8)] ${small ? 'text-2xl' : 'text-5xl sm:text-7xl'}`}>
+      <span className="text-amber-400">Shooter</span> Game
       {!small && <div className="mt-2 text-xs font-semibold tracking-[0.55em] text-zinc-300">Tactical Shooter · Village Ruins</div>}
     </div>
   );
