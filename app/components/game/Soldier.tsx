@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { effects } from '../../lib/effects';
 import type { Team } from '../../lib/types';
-import { buildGun, isTwoHanded } from './guns';
+import { isTwoHanded, useGun } from './guns';
 import { BombMesh } from './Objectives';
 import { flashTexture } from './sprites';
 import { riggedCharacter, SKIN_URLS, type CharacterSkin } from './rigCharacter';
@@ -114,7 +114,7 @@ function LegacySoldier({ id, skin, name, team, weapon, hasBomb, carryingFlag, sh
     };
   }, [gltf, character, skin]);
 
-  const gun = useMemo(() => buildGun(weapon), [weapon]);
+  const gun = useGun(weapon);
   const gunHolder = useMemo(() => new THREE.Group(), []);
   useEffect(() => {
     gunHolder.clear();
