@@ -14,7 +14,7 @@ export interface UiState {
   chat: null | 'all' | 'team';
   scoreboard: boolean;
   bigMap: boolean;
-  /** F5 cycles: first person, third person behind, third person facing the character. */
+  /** Always first person in production; F5 cycles third person and a facing camera in dev builds (testing). */
   cameraMode: 'first' | 'third' | 'front';
   debug: boolean;
 }

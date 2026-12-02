@@ -46,8 +46,11 @@ The variable is read at build time, so redeploy after changing it. On the server
 | Buy menu / loadout | B |
 | Scoreboard / big map | Tab / M |
 | Chat all / team | Y / U |
-| Camera: first person → third person → facing the character / debug | F5 / F3 |
+| Debug info | F3 |
 | Menu | Esc |
+
+In development builds (`npm run dev`) F5 also cycles a third-person and a facing camera, for testing
+animations; the published game is first person only.
 
 Movement keys can be rebound in **Settings**, together with sensitivity, FOV, volume and
 crosshair colour (saved in local storage).
