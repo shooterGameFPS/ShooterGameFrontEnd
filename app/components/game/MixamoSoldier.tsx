@@ -56,8 +56,8 @@ export default function MixamoSoldier({ id, skin, name, team, weapon, hasBomb, c
 
     // Where a weapon sits in the right hand, measured in the pose that aims it straight ahead:
     // the gun's rotation relative to the hand and the palm centre in hand space.
-    const calibrate = (clipName: string) => weaponSocket(model, clips.get(clipName) as THREE.AnimationClip, bones.rHand, axes.Right);
-    const sockets = { rifle: calibrate('rifle_idle_aim'), pistol: calibrate('pistol_idle') };
+    const calibrate = (clipName: string, kind: 'rifle' | 'pistol') => weaponSocket(model, clips.get(clipName) as THREE.AnimationClip, bones, axes.Right, kind);
+    const sockets = { rifle: calibrate('rifle_idle_aim', 'rifle'), pistol: calibrate('pistol_idle', 'pistol') };
 
     const allBones: THREE.Bone[] = [];
     model.traverse(o => {
