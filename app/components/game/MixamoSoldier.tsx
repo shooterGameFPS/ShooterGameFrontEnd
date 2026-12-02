@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { effects } from '../../lib/effects';
 import { isTwoHanded, useGun } from './guns';
-import { GRIPS, applyPole, handAxes, orientHand, rotateBoneWorld, solveArm, wristFor } from './handIK';
+import { GRIPS, applyPole, handAxes, orientHand, reachKeepingHand, rotateBoneWorld, solveArm, weaponSocket, wristFor } from './handIK';
 import { ANIMS_URL, DEATHS, DIRS8, GAIT_SPEED, MIXAMO_URLS, ringWeights } from './mixamo';
 import { BombMesh } from './Objectives';
 import type { SoldierProps } from './Soldier';
@@ -56,21 +56,7 @@ export default function MixamoSoldier({ id, skin, name, team, weapon, hasBomb, c
 
     // Where a weapon sits in the right hand, measured in the pose that aims it straight ahead:
     // the gun's rotation relative to the hand and the palm centre in hand space.
-    const calibrate = (clipName: string) => {
-      const temp = new THREE.AnimationMixer(model);
-      temp.clipAction(clips.get(clipName) as THREE.AnimationClip).play();
-      temp.update(0.4);
-      model.updateWorldMatrix(true, true);
-      const hand = bones.rHand;
-      const handQ = hand.getWorldQuaternion(new THREE.Quaternion());
-      const finger = axes.Right.finger.clone().applyQuaternion(handQ);
-      const palm = axes.Right.palm.clone().applyQuaternion(handQ);
-      const palmCentre = wristFor(hand.getWorldPosition(new THREE.Vector3()), finger, palm, -1);
-      const socket = { rotation: handQ.clone().invert(), palm: hand.worldToLocal(palmCentre) };
-      temp.stopAllAction();
-      temp.uncacheRoot(model);
-      return socket;
-    };
+    const calibrate = (clipName: string) => weaponSocket(model, clips.get(clipName) as THREE.AnimationClip, bones.rHand, axes.Right);
     const sockets = { rifle: calibrate('rifle_idle_aim'), pistol: calibrate('pistol_idle') };
 
     const allBones: THREE.Bone[] = [];
@@ -269,17 +255,10 @@ export default function MixamoSoldier({ id, skin, name, team, weapon, hasBomb, c
       // Support hand onto the handguard (or wrapped over the pistol grip), elbow where it was.
       if (gun.leftHand) {
         const point = kind === 'rifle' ? gun.leftHand.clone().setZ(Math.max(gun.leftHand.z, -0.3)) : gun.leftHand.clone();
-        const grip = kind === 'rifle' ? GRIPS.leftRifle : GRIPS.leftPistol;
-        const finger = grip.finger.clone().applyQuaternion(gunQ);
-        const palmDir = grip.palm.clone().applyQuaternion(gunQ);
-        const wrist = wristFor(gunHolder.localToWorld(point), finger, palmDir);
         const shoulder = bones.lArm.getWorldPosition(new THREE.Vector3());
         const pole = bones.lFore.getWorldPosition(new THREE.Vector3())
           .sub(shoulder.lerp(bones.lHand.getWorldPosition(v), 0.5));
-        solveArm(bones.lArm, bones.lFore, bones.lHand, wrist);
-        applyPole(bones.lArm, bones.lFore, bones.lHand, pole);
-        solveArm(bones.lArm, bones.lFore, bones.lHand, wrist);
-        orientHand(bones.lHand, rig.axes.Left, finger, palmDir);
+        reachKeepingHand(bones.lArm, bones.lFore, bones.lHand, rig.axes.Left, gunHolder.localToWorld(point), pole);
       }
     } else {
       // Knife held low in the right hand, blade forward; a slash on attack. The left arm relaxes.
