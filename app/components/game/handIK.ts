@@ -183,3 +183,46 @@ export function rotateBoneWorld(bone: THREE.Object3D, axisWorld: THREE.Vector3, 
   bone.quaternion.copy(PARENT_Q.invert().multiply(BONE_Q));
   bone.updateWorldMatrix(false, true);
 }
+
+const keepQ = new THREE.Quaternion();
+const parentQ = new THREE.Quaternion();
+
+/**
+ * Moves a hand so its palm centre lands on `palmPoint` while keeping the hand's current (animated)
+ * orientation: the arm reaches with two-bone IK, the elbow toward `pole`, and the wrist keeps the
+ * authored angle, which looks far more natural than forcing a computed grip.
+ */
+export function reachKeepingHand(upper: THREE.Bone, lower: THREE.Bone, hand: THREE.Bone, axes: HandAxes, palmPoint: THREE.Vector3, pole: THREE.Vector3, scale = 1) {
+  hand.getWorldQuaternion(keepQ);
+  const finger = axes.finger.clone().applyQuaternion(keepQ);
+  const palm = axes.palm.clone().applyQuaternion(keepQ);
+  const wrist = wristFor(palmPoint, finger, palm, scale);
+  solveArm(upper, lower, hand, wrist);
+  applyPole(upper, lower, hand, pole);
+  solveArm(upper, lower, hand, wrist);
+  (hand.parent as THREE.Object3D).getWorldQuaternion(parentQ);
+  hand.quaternion.copy(parentQ.invert().multiply(keepQ));
+  hand.updateWorldMatrix(false, true);
+}
+
+/**
+ * Where a weapon sits in an animated right hand: measured once in the pose that aims it straight
+ * ahead (the model at the origin, facing -Z), as the weapon's rotation relative to the hand and the
+ * palm centre in hand space.
+ */
+export function weaponSocket(model: THREE.Object3D, clip: THREE.AnimationClip, hand: THREE.Bone, axes: HandAxes, time = 0.4) {
+  const mixer = new THREE.AnimationMixer(model);
+  mixer.clipAction(clip).play();
+  mixer.update(time);
+  model.updateWorldMatrix(true, true);
+  const handQ = hand.getWorldQuaternion(new THREE.Quaternion());
+  const finger = axes.finger.clone().applyQuaternion(handQ);
+  const palm = axes.palm.clone().applyQuaternion(handQ);
+  const palmCentre = wristFor(hand.getWorldPosition(new THREE.Vector3()), finger, palm, -1);
+  const socket = { rotation: handQ.clone().invert(), palm: hand.worldToLocal(palmCentre) };
+  mixer.stopAllAction();
+  mixer.uncacheRoot(model);
+  return socket;
+}
+
+export type WeaponSocket = ReturnType<typeof weaponSocket>;
