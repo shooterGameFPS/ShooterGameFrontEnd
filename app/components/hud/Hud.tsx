@@ -45,8 +45,8 @@ export default function Hud({ map }: { map: GameMap }) {
     const onLockChange = () => {
       const { ui } = useGame.getState();
       if (canvasLocked()) {
-        if (ui.paused) setUi({ paused: false });
-      } else if (!ui.buyOpen && !ui.chat) {
+        if (ui.paused || ui.entering) setUi({ paused: false, entering: false });
+      } else if (!ui.entering && !ui.buyOpen && !ui.chat) {
         setUi({ paused: true });
       }
     };
@@ -93,8 +93,9 @@ export default function Hud({ map }: { map: GameMap }) {
     document.addEventListener('pointerlockchange', onLockChange);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
-    // Start paused so the first click both locks the pointer and unlocks audio.
-    if (!document.pointerLockElement) setUi({ paused: true });
+    // Joining: the loading screen ends with "click to play" (the click captures the mouse and
+    // unlocks audio, which browsers only allow on a user gesture), not with the pause menu.
+    setUi({ paused: false, entering: !document.pointerLockElement });
     return () => {
       document.removeEventListener('pointerlockchange', onLockChange);
       window.removeEventListener('keydown', onKeyDown);

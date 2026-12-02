@@ -5,7 +5,8 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { Suspense, useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { QUALITY } from '../../lib/settings';
-import { playerIndex, useGame } from '../../lib/store';
+import { playerIndex, setUi, useGame } from '../../lib/store';
+import { unlockAudio } from '../../lib/audio';
 import { local } from '../../lib/local';
 import { viewmodel } from './viewmodelScene';
 import Hud from '../hud/Hud';
@@ -79,19 +80,50 @@ function BrowserGuard() {
   return null;
 }
 
-/** Full-screen loader shown until textures, models and the HDRI are on the GPU. */
+/**
+ * Joining a match: a loading screen until textures, models and the HDRI are on the GPU, then
+ * "click to play". That click captures the mouse (and enters fullscreen), which browsers only
+ * allow on a user gesture, and drops the player straight into the match.
+ */
 export function LoadingOverlay({ label = 'Entering the battlefield' }: { label?: string }) {
   const { progress, active } = useProgress();
-  const [done, setDone] = useState(false);
+  const entering = useGame(s => s.ui.entering);
+  const mode = useGame(s => s.room?.mode);
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     if (!active && progress >= 100) {
-      const t = setTimeout(() => setDone(true), 350);
+      const t = setTimeout(() => setLoaded(true), 350);
       return () => clearTimeout(t);
     }
   }, [active, progress]);
-  if (done) return null;
+
+  const play = () => {
+    unlockAudio();
+    setUi({ entering: false });
+    requestLock();
+    // If the browser refused the mouse capture, fall back to the pause menu's Resume button.
+    setTimeout(() => {
+      const { ui } = useGame.getState();
+      if (!document.pointerLockElement && !ui.buyOpen && !ui.chat) setUi({ paused: true });
+    }, 1200);
+  };
+
+  if (loaded && !entering) return null;
+  if (loaded) {
+    return (
+      <button
+        type="button"
+        onClick={play}
+        className="absolute inset-0 z-[80] flex cursor-pointer flex-col items-center justify-center bg-black/55 text-zinc-100 backdrop-blur-[2px]"
+      >
+        <div className="text-xs font-semibold uppercase tracking-[0.5em] text-zinc-400">{MODE_NAMES[mode ?? ''] ?? 'Match'} · ready</div>
+        <div className="mt-4 animate-pulse text-4xl font-black uppercase tracking-[0.2em] text-amber-400 sm:text-5xl">Click to play</div>
+        <div className="mt-6 text-xs text-zinc-400">WASD move · Mouse aim and shoot · Esc menu</div>
+      </button>
+    );
+  }
   return (
-    <div className={`pointer-events-none absolute inset-0 z-[80] flex flex-col items-center justify-center bg-zinc-950 transition-opacity duration-300 ${!active && progress >= 100 ? 'opacity-0' : 'opacity-100'}`}>
+    <div className="pointer-events-none absolute inset-0 z-[80] flex flex-col items-center justify-center bg-zinc-950">
       <div className="mb-6 text-xs font-semibold uppercase tracking-[0.5em] text-zinc-500">{label}</div>
       <div className="h-[2px] w-72 overflow-hidden bg-white/10">
         <div className="h-full bg-amber-400 transition-[width] duration-200" style={{ width: `${Math.round(progress)}%` }} />
@@ -100,6 +132,8 @@ export function LoadingOverlay({ label = 'Entering the battlefield' }: { label?:
     </div>
   );
 }
+
+const MODE_NAMES: Record<string, string> = { SD: 'Search & Destroy', TDM: 'Team Deathmatch', CTF: 'Capture the Flag', DM: 'Deathmatch' };
 
 export default function GameView() {
   const config = useGame(s => s.config);
