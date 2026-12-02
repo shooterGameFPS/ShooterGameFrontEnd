@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { effects } from '../../lib/effects';
 import { local } from '../../lib/local';
 import { useGame, weaponDef } from '../../lib/store';
-import { buildGun, gunMaterials, isTwoHanded } from './guns';
+import { brassMaterial, isTwoHanded, useGun } from './guns';
 import { flashTexture } from './sprites';
 import { skinFor } from '../../lib/skins';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -23,16 +23,20 @@ function GunRig() {
   const visible = useGame(s => !!s.me?.alive && s.ui.cameraMode === 'first');
   const rig = useRef<THREE.Group>(null);
   const flash = useRef<THREE.Sprite>(null);
-  const spec = useMemo(() => buildGun(weapon), [weapon]);
-  // Parts entirely behind the grip (the stock): while aiming they sit right under the eye and would
-  // fill the bottom of the screen, as the cheek hides them in reality.
-  const stock = useMemo(() => spec.group.children.filter(c => {
-    const geometry = (c as THREE.Mesh).geometry;
-    if (!geometry) return false;
-    if (!geometry.boundingBox) geometry.computeBoundingBox();
-    c.updateMatrix();
-    return new THREE.Box3().copy(geometry.boundingBox!).applyMatrix4(c.matrix).min.z > 0.1;
-  }), [spec]);
+  const gun = useGun(weapon);
+  // The first-person copy gets its own materials with a clipping plane: while aiming, the stock sits
+  // right under the eye and would fill the bottom of the screen (the cheek hides it in reality).
+  const { spec, stockClip } = useMemo(() => {
+    const stockClip = new THREE.Plane(new THREE.Vector3(0, 0, -1), 1e6);
+    gun.group.traverse(o => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.material = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material).clone();
+      (mesh.material as THREE.Material).clippingPlanes = [stockClip];
+      mesh.castShadow = false;
+    });
+    return { spec: gun, stockClip };
+  }, [gun]);
   const twoHanded = isTwoHanded(weapon);
   const isKnife = weapon === 'KNIFE';
   const motion = useRef({ swayX: 0, swayY: 0, lastYaw: 0, lastPitch: 0, drawAt: 0, weapon: '' as string | null, shots: 0 });
@@ -98,7 +102,7 @@ function GunRig() {
   const casings = useMemo(() => {
     const geo = new THREE.CylinderGeometry(0.0045, 0.0045, 0.022, 8);
     return Array.from({ length: 10 }, () => {
-      const mesh = new THREE.Mesh(geo, gunMaterials().brass);
+      const mesh = new THREE.Mesh(geo, brassMaterial());
       mesh.visible = false;
       return { mesh, vel: new THREE.Vector3(), spin: new THREE.Vector3(), born: -1e9 } as Casing;
     });
@@ -144,13 +148,12 @@ function GunRig() {
     const sprint = local.sprinting ? 1 : 0;
 
     const hip = isKnife ? new THREE.Vector3(0.21, -0.23, -0.44)
-      : twoHanded ? new THREE.Vector3(0.155, -0.175, -0.2) : new THREE.Vector3(0.16, -0.17, -0.44);
+      : twoHanded ? new THREE.Vector3(0.155, -0.175, -0.2) : new THREE.Vector3(0.15, -0.15, -0.38);
     // Distance from the eye to the rear sight when aiming: far enough that the receiver and the
     // shooting hand stay small below the sight line, with the grip itself at least 28 cm out.
     const adsDist = twoHanded ? Math.max(0.25, 0.28 - spec.sightBack) : 0.5;
     const aim = new THREE.Vector3(0, -spec.sightHeight, -adsDist - spec.sightBack);
     const base = hip.lerp(aim, ads);
-    for (const part of stock) part.visible = ads < 0.6;
     g.position.set(
       base.x + bobX - m.swayX * swayScale,
       base.y + bobY + breathe + m.swayY * swayScale - reload * 0.1 - draw * 0.25 - sprint * 0.04,
@@ -168,11 +171,20 @@ function GunRig() {
     // Arms: the character's hands on the weapon, elbows down and slightly out.
     // Aiming tucks the head onto the stock: the shoulders drop relative to the eye, keeping the
     // support forearm low in the frame.
-    body.model.position.y = body.baseY - ads * 0.07;
+    // Pistols are held at arm's length in an isosceles stance: drop the shoulders further so the
+    // forearms stay in the lower corners.
+    body.model.position.y = body.baseY - ads * (twoHanded ? 0.07 : 0.14);
     body.armBones.forEach((bn, i) => bn.quaternion.copy(body.rest[i]));
     body.model.visible = g.visible;
     body.model.updateWorldMatrix(true, true);
     g.updateMatrixWorld(true);
+    // Stock clipping plane: keeps what lies in front of the stock while aiming, nothing otherwise.
+    if (spec.stockZ !== null && ads > 0.6) {
+      const forward = new THREE.Vector3(0, 0, -1).transformDirection(g.matrixWorld);
+      stockClip.setFromNormalAndCoplanarPoint(forward, new THREE.Vector3(0, 0, spec.stockZ).applyMatrix4(g.matrixWorld));
+    } else {
+      stockClip.set(new THREE.Vector3(0, 0, -1), 1e6);
+    }
     // Elbows down and out (more so when aiming) so the forearms come up from the screen's corners.
     gripWeapon({
       bones: body.bones, axes: body.axes, holder: g, scale: 0.95,
@@ -249,7 +261,9 @@ function GunRig() {
 
 /** Mounts the first-person weapon into the dedicated viewmodel scene rendered by PostFX. */
 export default function ViewModelLayer() {
-  const { scene } = useThree();
+  const { scene, gl } = useThree();
+  // Only the first-person weapon's materials carry clipping planes (stock hidden while aiming).
+  gl.localClippingEnabled = true;
   useEffect(() => {
     viewmodel.scene.environment = scene.environment;
   });

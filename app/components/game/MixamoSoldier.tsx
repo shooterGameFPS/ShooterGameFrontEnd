@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { effects } from '../../lib/effects';
-import { buildGun, isTwoHanded } from './guns';
+import { isTwoHanded, useGun } from './guns';
 import { GRIPS, applyPole, handAxes, orientHand, rotateBoneWorld, solveArm, wristFor } from './handIK';
 import { ANIMS_URL, DEATHS, DIRS8, GAIT_SPEED, MIXAMO_URLS, ringWeights } from './mixamo';
 import { BombMesh } from './Objectives';
@@ -99,7 +99,7 @@ export default function MixamoSoldier({ id, skin, name, team, weapon, hasBomb, c
     rig.weights.clear();
   }, [rig]);
 
-  const gun = useMemo(() => buildGun(weapon), [weapon]);
+  const gun = useGun(weapon);
   const gunHolder = useMemo(() => {
     const holder = new THREE.Group();
     holder.matrixAutoUpdate = false;
