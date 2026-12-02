@@ -10,6 +10,8 @@ export interface DamageIndicator { id: number; x: number; z: number; at: number 
 
 export interface UiState {
   paused: boolean;
+  /** Joining a match: the loading screen, then "click to play" until the mouse is captured. */
+  entering: boolean;
   buyOpen: boolean;
   chat: null | 'all' | 'team';
   scoreboard: boolean;
@@ -58,7 +60,7 @@ export const useGame = create<GameStore>(() => ({
   damage: [],
   hitmarker: null,
   killer: null,
-  ui: { paused: false, buyOpen: false, chat: null, scoreboard: false, bigMap: false, cameraMode: 'first', debug: false },
+  ui: { paused: false, entering: false, buyOpen: false, chat: null, scoreboard: false, bigMap: false, cameraMode: 'first', debug: false },
   settings: DEFAULT_SETTINGS,
 }));
 
@@ -94,7 +96,7 @@ export function resetRoom() {
   playerIndex.clear();
   useGame.setState({
     room: null, me: null, feed: [], chat: [], announcements: [], damage: [], hitmarker: null, killer: null,
-    ui: { paused: false, buyOpen: false, chat: null, scoreboard: false, bigMap: false, cameraMode: 'first', debug: false },
+    ui: { paused: false, entering: false, buyOpen: false, chat: null, scoreboard: false, bigMap: false, cameraMode: 'first', debug: false },
   });
 }
 
