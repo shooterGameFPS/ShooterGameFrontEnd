@@ -17,6 +17,7 @@ import Scoreboard from './Scoreboard';
 import StatusBar from './StatusBar';
 import TopBar from './TopBar';
 import { usePoll } from './usePoll';
+import { DEV_TOOLS } from '../../lib/env';
 
 function canOpenBuy() {
   const { room, me } = useGame.getState();
@@ -74,7 +75,9 @@ export default function Hud({ map }: { map: GameMap }) {
         // With the keyboard locked in fullscreen, Esc reaches the page instead of freeing the mouse.
         document.exitPointerLock();
       } else if (e.code === 'F5') {
+        // Never reloads the page mid-match; cycles the testing cameras in development builds only.
         e.preventDefault();
+        if (!DEV_TOOLS) return;
         const order = ['first', 'third', 'front'] as const;
         setUi({ cameraMode: order[(order.indexOf(ui.cameraMode) + 1) % order.length] });
       } else if (e.code === 'F3') {

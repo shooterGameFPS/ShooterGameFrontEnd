@@ -135,7 +135,7 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
               Reset key bindings
             </Button>
             <p className="mt-3 text-xs text-zinc-500">
-              Fixed: mouse to aim/shoot, right click to scope, 1/2/3 or wheel to switch, Q last weapon, F5 camera, M map, Esc menu.
+              Fixed: mouse to aim/shoot, right click to scope, 1/2/3 or wheel to switch, Q last weapon, M map, Esc menu.
             </p>
           </div>
         </div>

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { net } from '../../lib/net';
 import { setUi, useGame } from '../../lib/store';
+import { DEV_TOOLS } from '../../lib/env';
 import { keyLabel } from '../../lib/settings';
 import { requestLock } from '../game/GameView';
 import SettingsPanel from '../menu/SettingsPanel';
@@ -32,7 +33,7 @@ export default function PauseMenu() {
     ['Buy / loadout', keyLabel(kb.buy)],
     ['Scoreboard / big map', `${keyLabel(kb.scoreboard)} / M`],
     ['Chat all / team', `${keyLabel(kb.chat)} / ${keyLabel(kb.teamChat)}`],
-    ['Camera (1st / 3rd / front) / debug', 'F5 / F3'],
+    DEV_TOOLS ? ['Camera (1st / 3rd / front) / debug', 'F5 / F3'] : ['Debug info', 'F3'],
   ];
 
   return (
